@@ -1,0 +1,279 @@
+#pragma once
+#include "../../ch32fun/ch32fun/ch32fun.h"
+#include <concepts>
+#include <initializer_list>
+#include <tuple>
+#include <type_traits>
+#ifdef INSPECTION_BUILD
+#define RELEASE_INLINE_ATTR gnu::noinline
+#else
+#define RELEASE_INLINE_ATTR gnu::always_inline
+#endif
+
+#define ALWAYS_INLINE_ATTR gnu::always_inline
+#define NO_INLINE_ATTR gnu::noinline
+
+struct Bit {
+    using SentinelType = void;
+    static constexpr u8 sizeInBits = 1;
+    const u8 position;
+    bool value;
+
+    constexpr Bit(u8 pos) : position(pos), value(false) {}
+
+    constexpr Bit(u8 pos, bool val) : position(pos), value(val) {}
+};
+
+template <typename Sentinel>
+struct BitProxy {
+    using SentinelType = Sentinel;
+    const u8 sizeInBits;
+    const u8 position;
+    const u32 value; // largest possible value
+    constexpr BitProxy(const u8 size, const u8 pos, const u32 val)
+        : sizeInBits(size), position(pos), value(val) {}
+};
+[[ALWAYS_INLINE_ATTR]]
+static void compilerBarrier() {
+    __asm volatile("" ::: "memory");
+}
+
+using UReg_32_ptr = volatile u32 *;
+using UReg_16_ptr = volatile u16 *;
+#define TO_REG(addr) reinterpret_cast<UReg_32_ptr>(addr)
+#define TO_REG_WITH_OFFSET(addr, offs) \
+    reinterpret_cast<UReg_32_ptr>(reinterpret_cast<u32>(addr) + offs)
+
+template <typename T>
+concept IsEnum = std::is_enum_v<T>;
+
+template <IsEnum E>
+constexpr bool hasFlag(E value, E flag) {
+    using Underlying = std::underlying_type_t<E>;
+    return (static_cast<Underlying>(value) & static_cast<Underlying>(flag)) != 0;
+}
+
+template <IsEnum... Enums>
+constexpr auto combineFlags(Enums... values) {
+    using EnumType = std::tuple_element_t<0, std::tuple<Enums...>>;
+    auto val = (static_cast<std::underlying_type_t<Enums>>(values) | ...);
+    return static_cast<EnumType>(val);
+}
+
+template <typename T>
+concept IsValidBitStruct = requires {
+    T::position;
+    T::sizeInBits;
+
+    requires std::same_as<std::remove_cvref_t<decltype(T::position)>, u8>;
+    requires std::same_as<std::remove_cvref_t<decltype(T::sizeInBits)>, u8>;
+    requires std::unsigned_integral<decltype(T::value)>;
+};
+
+template <typename T>
+concept ImplicitlyConvertibleToU8 = std::convertible_to<T, u8>;
+
+template <typename T>
+constexpr T getBitMask(const T sizeInBits) {
+    return (1U << sizeInBits) - 1U;
+}
+
+template <bool Guard>
+constexpr Bit bitIf(const Bit bit) {
+    if constexpr (Guard) {
+        return bit;
+    }
+    return Bit{255, false};
+}
+template <auto Bit, bool Guard>
+    requires(IsValidBitStruct<decltype(Bit)>)
+constexpr auto bitIf() {
+    if constexpr (Guard) {
+        return BitProxy<typename decltype(Bit)::SentinelType>{Bit.sizeInBits, Bit.position,
+                                                              Bit.value};
+    } else {
+        return BitProxy<typename decltype(Bit)::SentinelType>{1, 255, 0};
+    }
+}
+
+template <auto... Bits>
+    requires(IsValidBitStruct<decltype(Bits)> && ...)
+constexpr auto concatBits() {
+    constexpr bool allSame = []() {
+        if constexpr (sizeof...(Bits) == 0)
+            return true;
+        else
+            return (std::is_same_v<std::tuple_element_t<0, std::tuple<decltype(Bits)...>>,
+                                   decltype(Bits)> &&
+                    ...);
+    }();
+
+    static_assert(
+        allSame,
+        "All passed bits must either come from the same register or be raw Bit{} instantiations.");
+
+    using CommonType = std::common_type_t<decltype(Bits)...>;
+
+    constexpr size_t N = sizeof...(Bits);
+    constexpr std::array<CommonType, N> packed{Bits...};
+    constexpr size_t matchCount = [&]() {
+        size_t count = 0;
+        for (const auto &bit : packed) {
+            if (bit.position != 255)
+                count++;
+        }
+        return count;
+    }();
+
+    auto indices = [&]() {
+        std::array<size_t, N> idxs{};
+        size_t writeIdx = 0;
+        for (size_t i = 0; i < N; ++i) {
+            if (packed[i].position != 255)
+                idxs[writeIdx++] = i;
+        }
+        return idxs;
+    }();
+
+    return [&]<size_t... Is>(std::index_sequence<Is...>) {
+        return std::make_tuple(packed[indices[Is]]...);
+    }(std::make_index_sequence<matchCount>{});
+}
+
+template <typename T>
+concept IsTupleLike = requires(T t) {
+    typename std::tuple_size<std::remove_cvref_t<T>>::type;
+    { std::get<0>(t) };
+};
+
+template <typename T, size_t... Is>
+constexpr bool all_elements_satisfy(std::index_sequence<Is...>) {
+    return (IsValidBitStruct<std::tuple_element_t<Is, std::remove_cvref_t<T>>> && ...);
+}
+
+template <typename T>
+concept IsBitTuple = IsTupleLike<T> && []() {
+    using PureT = std::remove_cvref_t<T>;
+    constexpr size_t N = std::tuple_size_v<PureT>;
+    return all_elements_satisfy<PureT>(std::make_index_sequence<N>{});
+}();
+
+// same_as<void, typename Args::SentinelType> acts as an escape hatch when we want to pass raw Bit{}
+// (for example when dealing with interrupt flags registers.)
+#define SET_BITS_FUNC(className, addr, regSize)                                        \
+    template <IsValidBitStruct... Args>                                                \
+    [[RELEASE_INLINE_ATTR]]                                                            \
+    static inline void setBitsRMW(const Args... rest)                                  \
+        requires((std::same_as<typename Args::SentinelType, ParentType> ||             \
+                  std::same_as<void, typename Args::SentinelType>) &&                  \
+                 ...)                                                                  \
+    {                                                                                  \
+        if constexpr (sizeof...(rest) == 0) {                                          \
+            return;                                                                    \
+        } else {                                                                       \
+            UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr)); \
+            const u##regSize mask =                                                    \
+                ((getBitMask<u##regSize>(rest.sizeInBits) << rest.position) | ...);    \
+            const u##regSize values =                                                  \
+                ((static_cast<u##regSize>(rest.value) << rest.position) | ...);        \
+            *reg = (*reg & ~mask) | values;                                            \
+        }                                                                              \
+    }                                                                                  \
+    template <IsBitTuple Tuple>                                                        \
+    [[RELEASE_INLINE_ATTR]]                                                            \
+    static inline void setBitsRMW(const Tuple tuple) {                                 \
+        std::apply([](auto &&...args) { setBitsRMW(args...); }, tuple);                \
+    }
+
+#define SET_BITS_FUNC_DIRECT(className, addr, regSize)                                            \
+    template <IsValidBitStruct... Args>                                                           \
+    [[RELEASE_INLINE_ATTR]]                                                                       \
+    static inline void setBitsDirect(const Args... rest) {                                        \
+        if constexpr (sizeof...(rest) == 0) {                                                     \
+            return;                                                                               \
+        }                                                                                         \
+        UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr));                \
+        const u##regSize values = ((static_cast<u##regSize>(rest.value) << rest.position) | ...); \
+        *reg = values;                                                                            \
+    }                                                                                             \
+    template <IsValidBitStruct Bit>                                                               \
+    [[RELEASE_INLINE_ATTR]]                                                                       \
+    static inline void setBitDirect() {                                                           \
+        UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr));                \
+        const u##regSize values = ((static_cast<u##regSize>(1) << Bit::position));                \
+        *reg = values;                                                                            \
+    }                                                                                             \
+    template <u8 Bit>                                                                             \
+    [[RELEASE_INLINE_ATTR]]                                                                       \
+    static inline void setBitDirect() {                                                           \
+        UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr));                \
+        const u##regSize values = ((static_cast<u##regSize>(1) << Bit));                          \
+        *reg = values;                                                                            \
+    }
+
+#define SET_BIT_MULTIBIT_REGISTER_FUNC(className, multibitBaseAddr)            \
+    template <IsValidBitStruct Bit>                                            \
+    [[RELEASE_INLINE_ATTR]]                                                    \
+    static inline void setBitRMW(const Bit bit) {                              \
+        UReg_32_ptr regBase = reinterpret_cast<UReg_32_ptr>(multibitBaseAddr); \
+                                                                               \
+        UReg_32_ptr reg = regBase + (bit.position >> 5u);                      \
+        u32 mask = getBitMask(bit.sizeInBits) << (bit.position % 32);          \
+        u32 values = (static_cast<u32>(bit.value) << (bit.position % 32));     \
+        *reg = (*reg & ~mask) | values;                                        \
+    }
+#define SET_BIT_MULTIBIT_REGISTER_FUNC_DIRECT(className, multibitBaseAddr)     \
+    template <IsValidBitStruct Bit>                                            \
+    [[RELEASE_INLINE_ATTR]]                                                    \
+    static inline void setBit(const Bit bit) {                                 \
+        UReg_32_ptr regBase = reinterpret_cast<UReg_32_ptr>(multibitBaseAddr); \
+                                                                               \
+        UReg_32_ptr reg = regBase + (bit.position >> 5u);                      \
+        u32 values = (static_cast<u32>(bit.value) << (bit.position % 32));     \
+        *reg = values;                                                         \
+    }                                                                          \
+    template <IsValidBitStruct Bit>                                            \
+    [[RELEASE_INLINE_ATTR]]                                                    \
+    static constexpr inline void setBit() {                                    \
+        UReg_32_ptr regBase = reinterpret_cast<UReg_32_ptr>(multibitBaseAddr); \
+                                                                               \
+        UReg_32_ptr reg = regBase + (Bit::position >> 5u);                     \
+        u32 values = (1 << (Bit::position % 32));                              \
+        *reg = values;                                                         \
+    }
+
+#define GET_BITS_FUNC(className, addr, regSize)                                               \
+    template <IsValidBitStruct... Args>                                                       \
+    [[RELEASE_INLINE_ATTR]]                                                                   \
+    static inline u##regSize getBits(const Args... rest) {                                    \
+                                                                                              \
+        UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr));            \
+        const u##regSize mask =                                                               \
+            ((getBitMask<u##regSize>(rest.sizeInBits) << rest.position) | ...);               \
+        return *reg & mask;                                                                   \
+    }                                                                                         \
+    template <IsValidBitStruct Bit>                                                           \
+    [[RELEASE_INLINE_ATTR]]                                                                   \
+    static inline u##regSize getBit() {                                                       \
+        UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr));            \
+        const u##regSize mask = ((getBitMask<u##regSize>(Bit::sizeInBits) << Bit::position)); \
+        return *reg & mask;                                                                   \
+    }                                                                                         \
+    template <u8 Bit>                                                                         \
+    [[RELEASE_INLINE_ATTR]]                                                                   \
+    static inline u##regSize getBit() {                                                       \
+        UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr));            \
+        const u##regSize mask = ((getBitMask<u##regSize>(1) << Bit));                         \
+        return *reg & mask;                                                                   \
+    }
+
+#define GET_BIT_MULTIBIT_REGISTER_FUNC(className, multibitBaseAddr)            \
+    template <IsValidBitStruct Bit>                                            \
+    [[RELEASE_INLINE_ATTR]]                                                    \
+    static inline u8 getBit() {                                                \
+        UReg_32_ptr regBase = reinterpret_cast<UReg_32_ptr>(multibitBaseAddr); \
+                                                                               \
+        UReg_32_ptr reg = regBase + (Bit::position >> 5u);                     \
+        u32 mask = getBitMask(Bit::sizeInBits) << (Bit::position % 32);        \
+        return (*reg & mask) >> (Bit::position % 32);                          \
+    }

@@ -1,0 +1,193 @@
+#pragma once
+#include "interrupts.hpp"
+#include "port.hpp"
+#include "regs.hpp"
+#include "utils.hpp"
+#include "peripheral.hpp"
+#include "register_flag.hpp"
+#include <tuple>
+class Clock {
+public:
+
+    using ConfigureFunc = void(*)();
+    struct Timer2 {
+        enum class InterruptFlag { UIF, CC1, CC2, CC3, CC4 };
+        enum class ChannelFlag { CC1 = 0x1, CC2 = 0x2, CC3 = 0x4, CC4 = 0x8 };
+        static void enable(const bool enabled, const ConfigureFunc configureFunc) {
+            if (enabled) {
+                Peripheral<Tim2Peripheral>::enableClock<true>();
+                Peripheral<Tim2Peripheral>::reset();
+                configureFunc();
+                TIM2_SWEVGR::setBitsDirect(TIM2_SWEVGR::UG{true}); //force an update event
+                TIM2_INTFR::setBitsDirect(TIM2_INTFR::UIF{0}); //TODO: Change to ClearFlag or something like that for more readability. same down below
+                //TIM2_DMAINTENR::setBitsRMW(TIM2_DMAINTENR::UIE{true}); //TODO: RETURN THAT
+                Interrupts::enableInterrupt<PFIC_IENR::TIM2_ENABLE>(true);
+                TIM2_CTLR1::setBitsRMW(TIM2_CTLR1::CounterEnable{true});
+            } else {
+                TIM2_CTLR1::setBitsRMW(TIM2_CTLR1::CounterEnable{false});
+                TIM2_DMAINTENR::setBitsRMW(TIM2_DMAINTENR::UIE{false});
+                TIM2_INTFR::setBitsDirect(TIM2_INTFR::UIF{0});
+                Interrupts::clearPendingPFIC<PFIC_IPRR::TIM2_CLEAR>();
+                Interrupts::enableInterrupt<PFIC_IENR::TIM2_ENABLE>(false);
+                Peripheral<Tim2Peripheral>::enableClock<false>();
+            }
+        }
+
+        //targetFiringInterval is microseconds.
+        //This high-level operation will set both the prescaler and auto reload value in such a way that an interrupt is generated every targetFiringInterval microseconds.
+        static void configureAsSimpleTimer(const u16 targetFiringInterval) {
+            //assumes a mhz-range clockFrequency
+            *TIM2_PSC::self() = (clockFrequency / 1000000) - 1;
+            *TIM2_ATRLR::self() = targetFiringInterval - 1;
+        }
+
+        template <ChannelFlag Channels, bool Enabled>
+        [[ALWAYS_INLINE_ATTR]]
+        //Enables or disables compare channel interrupts. Does not set compare value
+        static void enableCompareChannelInterrupts() {
+            //*TIM2_CH1CVR::self() = static_cast<u16>(30000); // compare value
+            auto interruptBits = concatBits<
+                bitIf<TIM2_DMAINTENR::CC1IE{Enabled}, hasFlag(Channels, ChannelFlag::CC1)>(),
+                bitIf<TIM2_DMAINTENR::CC2IE{Enabled}, hasFlag(Channels, ChannelFlag::CC2)>(),
+                bitIf<TIM2_DMAINTENR::CC3IE{Enabled}, hasFlag(Channels, ChannelFlag::CC3)>(),
+                bitIf<TIM2_DMAINTENR::CC4IE{Enabled}, hasFlag(Channels, ChannelFlag::CC4)>()>();
+           TIM2_DMAINTENR::setBitsRMW(interruptBits);
+        }
+
+        template <ChannelFlag Channel>
+        [[ALWAYS_INLINE_ATTR]]
+        static void setChannelCompareValue(const u16 value) {
+            if constexpr (Channel == ChannelFlag::CC1) {
+                TIM2_CHCVR::setBit(TIM2_CHCVR::TIM2_CH1CVR{value});
+            } else if constexpr (Channel == ChannelFlag::CC2) {
+                TIM2_CHCVR::setBit(TIM2_CHCVR::TIM2_CH2CVR{value});
+            } else if constexpr (Channel == ChannelFlag::CC3) {
+                TIM2_CHCVR::setBit(TIM2_CHCVR::TIM2_CH3CVR{value});
+            } else if constexpr (Channel == ChannelFlag::CC4) {
+                TIM2_CHCVR::setBit(TIM2_CHCVR::TIM2_CH4CVR{value});
+            } else {
+                static_assert(false, "Pass a valid Channel value.");
+            }
+        }
+        template <ChannelFlag Channels>
+        [[RELEASE_INLINE_ATTR]]
+        //counterTickInterval - interval in microseconds
+        static void configureAsCompareTimer(const u16 counterTickInterval) {
+            if constexpr (static_cast<u8>(Channels) == 0) {
+                return;
+            }
+            *TIM2_PSC::self() = (clockFrequency * counterTickInterval / 1000000) - 1;
+            //set all channels to necessary mode
+            constexpr auto createBitsLambda =
+                []<IsValidBitStruct SRegister, IsValidBitStruct MRegister,
+                   IsValidBitStruct PERegister, bool Run>() {
+                       //output mode, freeze, disable preload (as specified in datasheet)
+                       if constexpr (Run) {
+                           return std::make_tuple(SRegister{0b000}, MRegister{false},
+                                                 PERegister{false});
+                       } else {
+                           return std::tuple{};
+                       }
+                };
+            constexpr auto hasC1 = hasFlag(Channels, ChannelFlag::CC1);
+            constexpr auto hasC2 = hasFlag(Channels, ChannelFlag::CC2);
+            constexpr auto hasC3 = hasFlag(Channels, ChannelFlag::CC3);
+            constexpr auto hasC4 = hasFlag(Channels, ChannelFlag::CC4);
+
+            auto ch0Bits = createBitsLambda.template operator()<TIM2_CHCTLR1::CC1S, TIM2_CHCTLR1::OC1M, TIM2_CHCTLR1::OC1PE, hasC1>();
+            auto ch1Bits = createBitsLambda.template operator()<TIM2_CHCTLR1::CC2S, TIM2_CHCTLR1::OC2M, TIM2_CHCTLR1::OC2PE, hasC2>();
+
+            auto ch2Bits = createBitsLambda.template operator()<TIM2_CHCTLR2::CC3S, TIM2_CHCTLR2::OC3M, TIM2_CHCTLR2::OC3PE, hasC3>();
+            auto ch3Bits = createBitsLambda.template operator()<TIM2_CHCTLR2::CC4S, TIM2_CHCTLR2::OC4M, TIM2_CHCTLR2::OC4PE, hasC4>();
+
+            std::apply([](auto&&... args) {
+                TIM2_CHCTLR1::setBitsRMW(args...);
+            }, std::tuple_cat(ch0Bits, ch1Bits));
+
+            std::apply([](auto&&... args) {
+                TIM2_CHCTLR2::setBitsRMW(args...);
+            }, std::tuple_cat(ch2Bits, ch3Bits));
+        }
+
+        template <InterruptFlag Channel>
+        [[ALWAYS_INLINE_ATTR]]
+        static bool checkAndClearFlag() {
+            const bool value = TIM2_INTFR::getBit<static_cast<u8>(Channel)>();
+            if (value) {
+                *TIM2_INTFR::self() = ~static_cast<u16>(1 << static_cast<u8>(Channel));
+            }
+            return value;
+        }
+
+        [[ALWAYS_INLINE_ATTR]]
+        static auto getInterruptFlag() {
+            return RegisterFlag<TIM2_INTFR, InterruptFlag, TIM2_INTFR>
+        }
+        template <bool Enabled>
+        [[ALWAYS_INLINE_ATTR]]
+        static void enable(const ConfigureFunc configureFunc) {
+            enable(Enabled, configureFunc);
+        }
+    };
+
+    [[ALWAYS_INLINE_ATTR]]
+    static void enablePLL(const bool enabled) {
+        isPLLEnabled = enabled;
+        CLOCK_CTRL::setBitsRMW(CLOCK_CTRL::PLLEnabled{enabled});
+    }
+
+    [[ALWAYS_INLINE_ATTR]]
+    static bool isPLLReady() {
+        return CLOCK_CTRL::getBits(CLOCK_CTRL::PLLReady{}) != 0;
+    }
+
+    [[ALWAYS_INLINE_ATTR]]
+    static void enableSystickCounter(const bool enabled,
+                                     const bool usePrescaler) {
+        SYSTICK_CTRL::setBitsRMW(SYSTICK_CTRL::Enabled{enabled},
+                                 SYSTICK_CTRL::DisablePrescaler{!usePrescaler});
+    }
+
+    [[RELEASE_INLINE_ATTR]]
+    static void setupHighSpeed() {
+        FLASH_ACTLR::setBitsRMW(
+            FLASH_ACTLR::LatencyState{1} //1 wait
+        );
+        enablePLL(true);
+        while (!isPLLReady()) {
+        }
+        CLOCK_CFG::setBitsRMW(
+            CLOCK_CFG::SystemClockSRC{0b10}, //pll as source
+            CLOCK_CFG::HBPrescaler{0b000} //disabled
+        );
+        clockFrequency = 48000000; //48mhz
+        ticksPerUs = 48;
+    }
+
+    [[ALWAYS_INLINE_ATTR]]
+    static u32 getCounterValue() {
+        return SYSTICK_COUNTER::value();
+    }
+
+    //no overflow check, just dont pass very big values here.
+    [[NO_INLINE_ATTR]]
+    static void sleepBusy(u32 us) {
+        if (us == 0) return;
+        u32 start = getCounterValue();
+        u32 end = start + (ticksPerUs * us);
+
+        while (static_cast<int32_t>(end - (getCounterValue())) > 0) {
+            __asm volatile("nop");
+        }
+    }
+
+    [[ALWAYS_INLINE_ATTR]]
+    static void sleepBusyMs(const u32 ms) {
+        sleepBusy(ms * 1000);
+    }
+
+private:
+    inline static bool isPLLEnabled; //to not check every time we want to sleep. 0 at init
+    inline static u32 clockFrequency = 8000000; //8mhz, by default divided by 3 from 24mhz HSI
+    inline static u32 ticksPerUs = 8;
+};
