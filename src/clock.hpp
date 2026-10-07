@@ -11,7 +11,7 @@ public:
 
     using ConfigureFunc = void(*)();
     struct Timer2 {
-        enum class InterruptFlag { UIF, CC1, CC2, CC3, CC4 };
+        enum class InterruptFlag { UIF, CC1IF, CC2IF, CC3IF, CC4IF };
         enum class ChannelFlag { CC1 = 0x1, CC2 = 0x2, CC3 = 0x4, CC4 = 0x8 };
         static void enable(const bool enabled, const ConfigureFunc configureFunc) {
             if (enabled) {
@@ -43,15 +43,22 @@ public:
 
         template <ChannelFlag Channels, bool Enabled>
         [[ALWAYS_INLINE_ATTR]]
-        //Enables or disables compare channel interrupts. Does not set compare value
+        // Enables or disables compare channel interrupts. Does not set compare value
         static void enableCompareChannelInterrupts() {
-            //*TIM2_CH1CVR::self() = static_cast<u16>(30000); // compare value
             auto interruptBits = concatBits<
                 bitIf<TIM2_DMAINTENR::CC1IE{Enabled}, hasFlag(Channels, ChannelFlag::CC1)>(),
                 bitIf<TIM2_DMAINTENR::CC2IE{Enabled}, hasFlag(Channels, ChannelFlag::CC2)>(),
                 bitIf<TIM2_DMAINTENR::CC3IE{Enabled}, hasFlag(Channels, ChannelFlag::CC3)>(),
                 bitIf<TIM2_DMAINTENR::CC4IE{Enabled}, hasFlag(Channels, ChannelFlag::CC4)>()>();
-           TIM2_DMAINTENR::setBitsRMW(interruptBits);
+
+            TIM2_DMAINTENR::setBitsRMW(interruptBits);
+            __disable_irq(); //critical section
+            if constexpr (Enabled) {
+                enabledCompareChannels = static_cast<ChannelFlag>(static_cast<u8>(enabledCompareChannels) | static_cast<u8>(Channels));
+            } else {
+                enabledCompareChannels = static_cast<ChannelFlag>(static_cast<u8>(enabledCompareChannels) & ~static_cast<u8>(Channels));
+            }
+            __enable_irq();
         }
 
         template <ChannelFlag Channel>
@@ -109,25 +116,35 @@ public:
             }, std::tuple_cat(ch2Bits, ch3Bits));
         }
 
-        template <InterruptFlag Channel>
         [[ALWAYS_INLINE_ATTR]]
-        static bool checkAndClearFlag() {
-            const bool value = TIM2_INTFR::getBit<static_cast<u8>(Channel)>();
-            if (value) {
-                *TIM2_INTFR::self() = ~static_cast<u16>(1 << static_cast<u8>(Channel));
-            }
-            return value;
+        static auto getInterruptFlag() {
+            return RegisterFlag<TIM2_INTFR, InterruptFlag, TIM2_INTFR::StorageType, RegisterClearOperation::W0C>{};
         }
 
         [[ALWAYS_INLINE_ATTR]]
-        static auto getInterruptFlag() {
-            return RegisterFlag<TIM2_INTFR, InterruptFlag, TIM2_INTFR>
+        static bool isCompareChannelEnabled(const ChannelFlag channel) {
+            return (static_cast<u8>(enabledCompareChannels) & static_cast<u8>(channel)) != 0;
         }
+
+        template <ChannelFlag Channel>
+        [[ALWAYS_INLINE_ATTR]]
+        static bool isCompareChannelEnabled() {
+            return isCompareChannelEnabled(Channel);
+        }
+
+
         template <bool Enabled>
         [[ALWAYS_INLINE_ATTR]]
         static void enable(const ConfigureFunc configureFunc) {
             enable(Enabled, configureFunc);
         }
+
+        [[ALWAYS_INLINE_ATTR]]
+        static u16 getCounterValue() {
+            return TIM2_CNT::value();
+        }
+    private:
+        inline static volatile ChannelFlag enabledCompareChannels{};
     };
 
     [[ALWAYS_INLINE_ATTR]]
@@ -187,7 +204,7 @@ public:
     }
 
 private:
-    inline static bool isPLLEnabled; //to not check every time we want to sleep. 0 at init
-    inline static u32 clockFrequency = 8000000; //8mhz, by default divided by 3 from 24mhz HSI
-    inline static u32 ticksPerUs = 8;
+    inline static volatile bool isPLLEnabled; //to not check every time we want to sleep. 0 at init
+    inline static volatile u32 clockFrequency = 8000000; //8mhz, by default divided by 3 from 24mhz HSI
+    inline static volatile u32 ticksPerUs = 8;
 };

@@ -1,0 +1,9 @@
+﻿.idea/
+.vscode/
+.github/
+*.s
+*.bin
+*.map
+*.hex
+*.elf
+*.lst

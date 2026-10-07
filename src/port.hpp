@@ -1,19 +1,18 @@
 // ReSharper disable CppMemberFunctionMayBeStatic
 #pragma once
+#include "interrupts.hpp"
 #include "peripheral.hpp"
 #include "pin.hpp"
+#include "register_flag.hpp"
 #include "regs.hpp"
 #include "utils.hpp"
-#include "interrupts.hpp"
 
 #include <utility>
-
-
-#include <stdio.h>
 
 struct PinConfig {
     PinMode mode;
     PinCnf conf;
+    bool inputPullUp;
     u8 index;
 
     [[nodiscard]]
@@ -23,27 +22,26 @@ struct PinConfig {
 
     [[nodiscard]]
     u32 getValues() const {
-        return (static_cast<u8>(mode) | (static_cast<u8>(conf) << 2u))
-               << (index * 4u);
+        return (static_cast<u8>(mode) | (static_cast<u8>(conf) << 2u)) << (index * 4u);
     }
 
-    PinConfig(const PinMode mode, const PinCnf conf, Pin pin)
-        : mode(mode), conf(conf), index(static_cast<u8>(pin) & 0b11111) {}
-    PinConfig(const PinMode mode, const PinCnf conf, const u8 pin)
-        : mode(mode), conf(conf), index(pin) {}
+    PinConfig(const PinMode mode, const PinCnf conf, const bool inputPullUp, Pin pin)
+        : mode(mode), conf(conf), inputPullUp(inputPullUp), index(static_cast<u8>(pin) & 0b11111) {}
+    PinConfig(const PinMode mode, const PinCnf conf, const bool inputPullUp, const u8 pin)
+        : mode(mode), conf(conf), inputPullUp(inputPullUp), index(pin) {}
 };
 
 template <typename T>
 concept IsPinConfig = std::is_same_v<std::decay_t<T>, PinConfig>;
 
-
 class Port {
 public:
     enum class ExternalInterruptTrigger { Rising, Falling, Both };
+
 private:
     template <u32 BaseAddr, u8 PortIndex>
     class PortImpl {
-
+        friend class Port;
 
     public:
         constexpr PortImpl() = default;
@@ -59,6 +57,13 @@ private:
             const u32 values = (static_cast<PinConfig>(args).getValues() | ...);
             value = (value & ~mask) | values;
             *reinterpret_cast<UReg_32_ptr>(BaseAddr) = value;
+
+            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x0C);
+            const auto inputPullUpMask =
+                ((static_cast<PinConfig>(args).inputPullUp << static_cast<PinConfig>(args).index) |
+                 ...);
+
+            *reg = (*reg & ~inputPullUpMask) | inputPullUpMask;
         }
 
         // Both of these methods below work well with constexpr arguments. If
@@ -80,32 +85,11 @@ private:
             *reg = ((1 << static_cast<u8>(args)) | ...);
         }
 
-        template <Pin Pin, bool Enabled, ExternalInterruptTrigger Trigger>
-        static constexpr void enableExternalPinInterrupt() {
-            constexpr auto port = Port::fromPin<Pin>();
-            constexpr u8 pinIndex = pinToIndex(Pin); // same as exti line index
-
-            if constexpr (Enabled) {
-                port.setPinsExternalInterruptPort(pinIndex);
-                port.setPinsConfig(
-                    PinConfig(PinMode::Input,
-                              PinCnf::WithPullUpAndPullDownModeInput, Pin));
-
-                if constexpr (Trigger == ExternalInterruptTrigger::Falling) {
-                    EXTI_FTENR::setBitsRMW(Bit(pinIndex, Enabled));
-                } else if constexpr (Trigger ==
-                                     ExternalInterruptTrigger::Rising) {
-                    EXTI_RTENR::setBitsRMW(Bit(pinIndex, Enabled));
-                } else {
-                    EXTI_FTENR::setBitsRMW(Bit(pinIndex, Enabled));
-                    EXTI_RTENR::setBitsRMW(Bit(pinIndex, Enabled));
-                }
-                // TODO: override interrupt C definition
-            }
-            EXTI_INTENR::setBitsRMW(Bit(pinIndex, Enabled));
-            if constexpr (!Enabled) {
-                Interrupts::clearFlagEXTI<Port::pinToIndex(Pin)>();
-            }
+        template <Pin Pin>
+        [[nodiscard]] [[ALWAYS_INLINE_ATTR]]
+        u8 readPinValue() const {
+            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x08);
+            return (*reg & (1 << pinToIndex(Pin))) != 0;
         }
 
     private:
@@ -115,8 +99,7 @@ private:
             UReg_32_ptr reg = AFIO_EXTICR::self();
             const u32 mask = ((0b11 << (static_cast<u8>(args) * 2)) | ...);
             const u8 portIndex = portIndexToEXTICRValue();
-            const u32 value =
-                ((portIndex << (static_cast<u8>(args) * 2)) | ...);
+            const u32 value = ((portIndex << (static_cast<u8>(args) * 2)) | ...);
             *reg = (*reg & ~mask) | value;
         }
 
@@ -148,7 +131,35 @@ public:
     static void enableAFIO() {
         Peripheral<AFIOPeripheral>::enableClock<Enabled>();
     }
-    template <Pin pin> static constexpr auto fromPin() {
+
+    template <Pin Pin, bool Enabled, ExternalInterruptTrigger Trigger>
+    static constexpr void enableExternalPinInterrupt() {
+        constexpr auto port = Port::fromPin<Pin>();
+        constexpr u8 pinIndex = pinToIndex(Pin); // same as exti line index
+
+        if constexpr (Enabled) {
+            port.setPinsExternalInterruptPort(pinIndex);
+            port.setPinsConfig(
+                PinConfig(PinMode::Input, PinCnf::WithPullUpAndPullDownModeInput, false, Pin));
+
+            if constexpr (Trigger == ExternalInterruptTrigger::Falling) {
+                EXTI_FTENR::setBitsRMW(Bit(pinIndex, Enabled));
+            } else if constexpr (Trigger == ExternalInterruptTrigger::Rising) {
+                EXTI_RTENR::setBitsRMW(Bit(pinIndex, Enabled));
+            } else {
+                EXTI_FTENR::setBitsRMW(Bit(pinIndex, Enabled));
+                EXTI_RTENR::setBitsRMW(Bit(pinIndex, Enabled));
+            }
+            // TODO: override interrupt C definition
+        }
+        EXTI_INTENR::setBitsRMW(Bit(pinIndex, Enabled));
+        if constexpr (!Enabled) {
+            Interrupts::clearFlagEXTI<Port::pinToIndex(Pin)>();
+        }
+    }
+
+    template <Pin pin>
+    static constexpr auto fromPin() {
         // upper 3 bits are the port index, rest are pin index
         const u32 portIndex = static_cast<u32>(pin) >> 5;
 
@@ -163,7 +174,9 @@ public:
         }
     }
 
-    static constexpr u8 pinToIndex(const Pin pin) {
-        return static_cast<u8>(pin) & 0b11111;
+    static constexpr u8 pinToIndex(const Pin pin) { return static_cast<u8>(pin) & 0b11111; }
+
+    static auto getEXTIInterruptFlag() {
+        return RegisterFlag<EXTI_INTFR, u8, u32, RegisterClearOperation::W1C>{};
     }
 };

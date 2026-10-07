@@ -160,7 +160,7 @@ concept IsBitTuple = IsTupleLike<T> && []() {
 
 // same_as<void, typename Args::SentinelType> acts as an escape hatch when we want to pass raw Bit{}
 // (for example when dealing with interrupt flags registers.)
-#define SET_BITS_FUNC(className, addr, regSize)                                        \
+#define SET_BITS_FUNC(className, addr)                                        \
     template <IsValidBitStruct... Args>                                                \
     [[RELEASE_INLINE_ATTR]]                                                            \
     static inline void setBitsRMW(const Args... rest)                                  \
@@ -171,11 +171,11 @@ concept IsBitTuple = IsTupleLike<T> && []() {
         if constexpr (sizeof...(rest) == 0) {                                          \
             return;                                                                    \
         } else {                                                                       \
-            UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr)); \
-            const u##regSize mask =                                                    \
-                ((getBitMask<u##regSize>(rest.sizeInBits) << rest.position) | ...);    \
-            const u##regSize values =                                                  \
-                ((static_cast<u##regSize>(rest.value) << rest.position) | ...);        \
+            RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr)); \
+            const StorageType mask =                                                    \
+                ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...);    \
+            const StorageType values =                                                  \
+                ((static_cast<StorageType>(rest.value) << rest.position) | ...);        \
             *reg = (*reg & ~mask) | values;                                            \
         }                                                                              \
     }                                                                                  \
@@ -185,29 +185,29 @@ concept IsBitTuple = IsTupleLike<T> && []() {
         std::apply([](auto &&...args) { setBitsRMW(args...); }, tuple);                \
     }
 
-#define SET_BITS_FUNC_DIRECT(className, addr, regSize)                                            \
+#define SET_BITS_FUNC_DIRECT(className, addr)                                            \
     template <IsValidBitStruct... Args>                                                           \
     [[RELEASE_INLINE_ATTR]]                                                                       \
     static inline void setBitsDirect(const Args... rest) {                                        \
         if constexpr (sizeof...(rest) == 0) {                                                     \
             return;                                                                               \
         }                                                                                         \
-        UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr));                \
-        const u##regSize values = ((static_cast<u##regSize>(rest.value) << rest.position) | ...); \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                \
+        const StorageType values = ((static_cast<StorageType>(rest.value) << rest.position) | ...); \
         *reg = values;                                                                            \
     }                                                                                             \
     template <IsValidBitStruct Bit>                                                               \
     [[RELEASE_INLINE_ATTR]]                                                                       \
     static inline void setBitDirect() {                                                           \
-        UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr));                \
-        const u##regSize values = ((static_cast<u##regSize>(1) << Bit::position));                \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                \
+        const StorageType values = ((static_cast<StorageType>(1) << Bit::position));                \
         *reg = values;                                                                            \
     }                                                                                             \
     template <u8 Bit>                                                                             \
     [[RELEASE_INLINE_ATTR]]                                                                       \
     static inline void setBitDirect() {                                                           \
-        UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr));                \
-        const u##regSize values = ((static_cast<u##regSize>(1) << Bit));                          \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                \
+        const StorageType values = ((static_cast<StorageType>(1) << Bit));                          \
         *reg = values;                                                                            \
     }
 
@@ -242,28 +242,28 @@ concept IsBitTuple = IsTupleLike<T> && []() {
         *reg = values;                                                         \
     }
 
-#define GET_BITS_FUNC(className, addr, regSize)                                               \
+#define GET_BITS_FUNC(className, addr)                                               \
     template <IsValidBitStruct... Args>                                                       \
     [[RELEASE_INLINE_ATTR]]                                                                   \
-    static inline u##regSize getBits(const Args... rest) {                                    \
+    static inline StorageType getBits(const Args... rest) {                                    \
                                                                                               \
-        UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr));            \
-        const u##regSize mask =                                                               \
-            ((getBitMask<u##regSize>(rest.sizeInBits) << rest.position) | ...);               \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));            \
+        const StorageType mask =                                                               \
+            ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...);               \
         return *reg & mask;                                                                   \
     }                                                                                         \
     template <IsValidBitStruct Bit>                                                           \
     [[RELEASE_INLINE_ATTR]]                                                                   \
-    static inline u##regSize getBit() {                                                       \
-        UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr));            \
-        const u##regSize mask = ((getBitMask<u##regSize>(Bit::sizeInBits) << Bit::position)); \
+    static inline StorageType getBit() {                                                       \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));            \
+        const StorageType mask = ((getBitMask<StorageType>(Bit::sizeInBits) << Bit::position)); \
         return *reg & mask;                                                                   \
     }                                                                                         \
     template <u8 Bit>                                                                         \
     [[RELEASE_INLINE_ATTR]]                                                                   \
-    static inline u##regSize getBit() {                                                       \
-        UReg_##regSize##_ptr reg = (reinterpret_cast<UReg_##regSize##_ptr>(addr));            \
-        const u##regSize mask = ((getBitMask<u##regSize>(1) << Bit));                         \
+    static inline StorageType getBit() {                                                       \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));            \
+        const StorageType mask = ((getBitMask<StorageType>(1) << Bit));                         \
         return *reg & mask;                                                                   \
     }
 

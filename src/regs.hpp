@@ -4,17 +4,17 @@
 
 #define SIZE(size)               \
     using StorageType = u##size; \
-    using RegisterPointerType = UReg_##regSize##_ptr;
+    using RegisterPointerType = UReg_##size##_ptr;
 
-#define DEFINE_METADATA(className, addr, regSize) \
+#define DEFINE_METADATA(className, addr) \
     using ParentType = className;                 \
-    SET_BITS_FUNC(className, addr, regSize)       \
-    GET_BITS_FUNC(className, addr, regSize)
+    SET_BITS_FUNC(className, addr)       \
+    GET_BITS_FUNC(className, addr)
 
-#define DEFINE_METADATA_DIRECT_WRITE(className, addr, regSize) \
+#define DEFINE_METADATA_DIRECT_WRITE(className, addr) \
     using ParentType = className;                              \
-    SET_BITS_FUNC_DIRECT(className, addr, regSize)             \
-    GET_BITS_FUNC(className, addr, regSize)
+    SET_BITS_FUNC_DIRECT(className, addr)             \
+    GET_BITS_FUNC(className, addr)
 
 #define DEFINE_BIT(name, pos, type, _sizeInBits)      \
     struct name {                                     \
@@ -26,11 +26,11 @@
         constexpr name(type val) : value(val) {}      \
     };
 
-#define DEFINE_SELF(addr, regSize)                                     \
-    [[ALWAYS_INLINE_ATTR]] static inline UReg_##regSize##_ptr self() { \
-        return (UReg_##regSize##_ptr)addr;                             \
+#define DEFINE_SELF(addr)                                     \
+    [[ALWAYS_INLINE_ATTR]] static inline RegisterPointerType self() { \
+        return reinterpret_cast<RegisterPointerType>(addr);                             \
     }                                                                  \
-    [[ALWAYS_INLINE_ATTR]] static inline u##regSize value() { return *self(); }
+    [[ALWAYS_INLINE_ATTR]] static inline StorageType value() { return *self(); }
 
 // Assumes sequential register placement
 #define DEFINE_MULTISLOT_REGISTER_METADATA(name, addr) \
@@ -43,38 +43,44 @@
     GET_BIT_MULTIBIT_REGISTER_FUNC(name, addr)
 
 struct CLOCK_CTRL {
-    DEFINE_METADATA(CLOCK_CTRL, 0x40021000, 32)
+    SIZE(32)
+    DEFINE_METADATA(CLOCK_CTRL, 0x40021000)
 
     DEFINE_BIT(PLLEnabled, 24, u8, 1)
     DEFINE_BIT(PLLReady, 25, u8, 1)
 };
 
 struct CLOCK_CFG {
-    DEFINE_METADATA(CLOCK_CFG, 0x40021004, 32)
+    SIZE(32)
+    DEFINE_METADATA(CLOCK_CFG, 0x40021004)
 
     DEFINE_BIT(SystemClockSRC, 0, u8, 2)
     DEFINE_BIT(HBPrescaler, 4, u8, 4)
 };
 
 struct FLASH_ACTLR {
-    DEFINE_METADATA(FLASH_ACTLR, 0x40022000, 32)
+    SIZE(32)
+    DEFINE_METADATA(FLASH_ACTLR, 0x40022000)
 
     DEFINE_BIT(LatencyState, 0, u8, 2)
 };
 
 struct SYSTICK_CTRL {
-    DEFINE_METADATA(SYSTICK_CTRL, 0xE000F000, 32)
+    SIZE(32)
+    DEFINE_METADATA(SYSTICK_CTRL, 0xE000F000)
 
     DEFINE_BIT(Enabled, 0, u8, 1)
     DEFINE_BIT(DisablePrescaler, 2, u8, 1)
 };
 
 struct SYSTICK_COUNTER {
-    DEFINE_SELF(0xE000F008, 32)
+    SIZE(32)
+    DEFINE_SELF(0xE000F008)
 };
 
 struct PB2_CLOCK_ENABLE {
-    DEFINE_METADATA(PB2_CLOCK_ENABLE, 0x40021018, 32)
+    SIZE(32)
+    DEFINE_METADATA(PB2_CLOCK_ENABLE, 0x40021018)
 
     DEFINE_BIT(PAEnable, 2, u8, 1)
     DEFINE_BIT(PCEnable, 4, u8, 1)
@@ -83,22 +89,26 @@ struct PB2_CLOCK_ENABLE {
 };
 
 struct PB1_CLOCK_ENABLE {
-    DEFINE_METADATA(PB1_CLOCK_ENABLE, 0x4002101C, 32)
+    SIZE(32)
+    DEFINE_METADATA(PB1_CLOCK_ENABLE, 0x4002101C)
 
     DEFINE_BIT(TIM2Enable, 0, u8, 1)
 };
 
 struct PB1_CLOCK_RESET {
-    DEFINE_METADATA_DIRECT_WRITE(PB1_CLOCK_RESET, 0x40021010, 32)
+    SIZE(32)
+    DEFINE_METADATA_DIRECT_WRITE(PB1_CLOCK_RESET, 0x40021010)
 
     DEFINE_BIT(TIM2Reset, 0, u8, 1)
 };
 
 struct PB2_CLOCK_RESET {
-    DEFINE_METADATA_DIRECT_WRITE(PB2_CLOCK_RESET, 0x4002100C, 32)
+    SIZE(32)
+    DEFINE_METADATA_DIRECT_WRITE(PB2_CLOCK_RESET, 0x4002100C)
 
     DEFINE_BIT(AFIOReset, 0, u8, 1)
 };
+
 struct PFIC_IENR {
     DEFINE_MULTISLOT_REGISTER_METADATA_DIRECT(PFIC_IENR, 0xE000E100)
 
@@ -125,33 +135,40 @@ struct PFIC_IPRR {
     DEFINE_BIT(TIM2_CLEAR, 38, u8, 1)
 };
 struct TIM2_CNT {
-    DEFINE_SELF(0x40000024, 16)
+    SIZE(16)
+    DEFINE_SELF(0x40000024)
 };
 
 struct TIM2_CTLR1 {
-    DEFINE_METADATA(TIM2_CTLR1, 0x40000000, 16)
+    SIZE(16)
+    DEFINE_METADATA(TIM2_CTLR1, 0x40000000)
 
     DEFINE_BIT(CounterEnable, 0, u8, 1)
 };
 
 struct TIM2_PSC {
-    DEFINE_SELF(0x40000028, 16)
+    SIZE(16)
+    DEFINE_SELF(0x40000028)
 };
 
 struct TIM2_ATRLR {
-    DEFINE_SELF(0x4000002C, 16)
+    SIZE(16)
+    DEFINE_SELF(0x4000002C)
 };
 
 struct TIM2_INTFR {
-    DEFINE_METADATA_DIRECT_WRITE(TIM2_INTFR, 0x40000010, 16)
-    DEFINE_SELF(0x40000010, 16)
+    SIZE(16)
+    DEFINE_METADATA_DIRECT_WRITE(TIM2_INTFR, 0x40000010)
+    DEFINE_SELF(0x40000010)
 
     DEFINE_BIT(UIF, 0, u8, 1)
     DEFINE_BIT(CC1IF, 1, u8, 1)
 };
 
 struct TIM2_DMAINTENR {
-    DEFINE_METADATA(TIM2_DMAINTENR, 0x4000000C, 16)
+    SIZE(16)
+    DEFINE_SELF(0x4000000C)
+    DEFINE_METADATA(TIM2_DMAINTENR, 0x4000000C)
 
     DEFINE_BIT(UIE, 0, u8, 1)
     DEFINE_BIT(CC1IE, 1, u8, 1)
@@ -161,13 +178,16 @@ struct TIM2_DMAINTENR {
 };
 
 struct TIM2_SWEVGR {
-    DEFINE_METADATA_DIRECT_WRITE(TIM2_SWEVGR, 0x40000014, 16)
+    SIZE(16)
+    DEFINE_METADATA_DIRECT_WRITE(TIM2_SWEVGR, 0x40000014)
 
     DEFINE_BIT(UG, 0, u8, 1)
 };
 
 struct TIM2_CHCTLR1 {
-    DEFINE_METADATA(TIM2_CHCTLR1, 0x40000018, 32)
+    SIZE(32)
+    DEFINE_SELF(0x40000018)
+    DEFINE_METADATA(TIM2_CHCTLR1, 0x40000018)
 
     DEFINE_BIT(CC1S, 0, u8, 2)
     DEFINE_BIT(OC1PE, 3, u8, 1)
@@ -179,7 +199,8 @@ struct TIM2_CHCTLR1 {
 };
 
 struct TIM2_CHCTLR2 {
-    DEFINE_METADATA(TIM2_CHCTLR1, 0x4000001C, 32)
+    SIZE(32)
+    DEFINE_METADATA(TIM2_CHCTLR1, 0x4000001C)
 
     DEFINE_BIT(CC3S, 0, u8, 2)
     DEFINE_BIT(OC3PE, 3, u8, 1)
@@ -200,7 +221,8 @@ struct TIM2_CHCVR {
 };
 
 struct TIM2_CCER {
-    DEFINE_METADATA(TIM2_CCER, 0x40000020, 32)
+    SIZE(32)
+    DEFINE_METADATA(TIM2_CCER, 0x40000020)
 
     DEFINE_BIT(CC1E, 0, u8, 1)
     DEFINE_BIT(CC2E, 4, u8, 1)
@@ -208,21 +230,27 @@ struct TIM2_CCER {
     DEFINE_BIT(CC4E, 12, u8, 1)
 };
 struct AFIO_EXTICR {
-    DEFINE_SELF(0x40010008, 32)
+    SIZE(32)
+    DEFINE_SELF(0x40010008)
 };
 
 struct EXTI_INTENR {
-    DEFINE_METADATA(EXTI_INTENR, 0x40010400, 32)
+    SIZE(32)
+    DEFINE_METADATA(EXTI_INTENR, 0x40010400)
 };
 
 struct EXTI_FTENR {
-    DEFINE_METADATA(EXTI_FTENR, 0x4001040C, 32)
+    SIZE(32)
+    DEFINE_METADATA(EXTI_FTENR, 0x4001040C)
 };
 
 struct EXTI_RTENR {
-    DEFINE_METADATA(EXTI_RTENR, 0x40010408, 32)
+    SIZE(32)
+    DEFINE_METADATA(EXTI_RTENR, 0x40010408)
 };
 
 struct EXTI_INTFR {
-    DEFINE_METADATA_DIRECT_WRITE(EXTI_INTFR, 0x40010414, 32)
+    SIZE(32)
+    DEFINE_SELF(0x40010414)
+    DEFINE_METADATA_DIRECT_WRITE(EXTI_INTFR, 0x40010414)
 };

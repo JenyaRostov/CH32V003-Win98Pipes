@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include <limits>
 
 template <typename Register>
 concept IsValidDirectAndSelfRegisterTyp = requires {
@@ -7,17 +8,15 @@ concept IsValidDirectAndSelfRegisterTyp = requires {
     Register::value();
 };
 
-enum class RegisterClearOperation {
-    W0C,
-    W1C
-};
-template <IsValidDirectAndSelfRegisterTyp Register, typename Enum, typename Storage, RegisterClearOperation ClearOperation>
-requires std::unsigned_integral<Storage>
+enum class RegisterClearOperation { W0C, W1C };
+template <IsValidDirectAndSelfRegisterTyp Register, typename EnumOrBitIndex, typename Storage,
+          RegisterClearOperation ClearOperation>
+    requires std::unsigned_integral<Storage>
 class RegisterFlag {
 public:
     RegisterFlag() : registerValue(Register::value()) {
         if constexpr (ClearOperation == RegisterClearOperation::W0C) {
-            //inverse mask from W1C basically. flags that we want to clear are written as 0
+            // inverse mask from W1C basically. flags that we want to clear are written as 0
             currentFlags = std::numeric_limits<Storage>::max();
         } else {
             currentFlags = 0;
@@ -34,7 +33,7 @@ public:
     RegisterFlag& operator=(const RegisterFlag&) = delete;
     RegisterFlag& operator=(RegisterFlag&&) = delete;
 
-    template <Enum Flag>
+    template <EnumOrBitIndex Flag>
     [[ALWAYS_INLINE_ATTR]]
     bool checkAndClear() {
         const Storage mask = static_cast<Storage>(1) << static_cast<u8>(Flag);
@@ -49,6 +48,7 @@ public:
         }
         return isSet;
     }
+
 private:
     Storage registerValue;
     Storage currentFlags;
