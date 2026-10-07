@@ -5,6 +5,7 @@
 #include "utils.hpp"
 #include "peripheral.hpp"
 #include "register_flag.hpp"
+#include "global_interrupt_guard.hpp"
 #include <tuple>
 class Clock {
 public:
@@ -45,20 +46,22 @@ public:
         [[ALWAYS_INLINE_ATTR]]
         // Enables or disables compare channel interrupts. Does not set compare value
         static void enableCompareChannelInterrupts() {
-            auto interruptBits = concatBits<
+            constexpr auto interruptBits = concatBits<
                 bitIf<TIM2_DMAINTENR::CC1IE{Enabled}, hasFlag(Channels, ChannelFlag::CC1)>(),
                 bitIf<TIM2_DMAINTENR::CC2IE{Enabled}, hasFlag(Channels, ChannelFlag::CC2)>(),
                 bitIf<TIM2_DMAINTENR::CC3IE{Enabled}, hasFlag(Channels, ChannelFlag::CC3)>(),
                 bitIf<TIM2_DMAINTENR::CC4IE{Enabled}, hasFlag(Channels, ChannelFlag::CC4)>()>();
 
-            TIM2_DMAINTENR::setBitsRMW(interruptBits);
-            __disable_irq(); //critical section
-            if constexpr (Enabled) {
-                enabledCompareChannels = static_cast<ChannelFlag>(static_cast<u8>(enabledCompareChannels) | static_cast<u8>(Channels));
-            } else {
-                enabledCompareChannels = static_cast<ChannelFlag>(static_cast<u8>(enabledCompareChannels) & ~static_cast<u8>(Channels));
+            {
+                //This code is reachable at the same time from both software UART RX (either timer or EXTI) and from TX (sendByte/s)
+                GlobalInterruptGuard guard;
+                TIM2_DMAINTENR::setBitsRMW(interruptBits);
+                if constexpr (Enabled) {
+                    enabledCompareChannels = static_cast<ChannelFlag>(static_cast<u8>(enabledCompareChannels) | static_cast<u8>(Channels));
+                } else {
+                    enabledCompareChannels = static_cast<ChannelFlag>(static_cast<u8>(enabledCompareChannels) & ~static_cast<u8>(Channels));
+                }
             }
-            __enable_irq();
         }
 
         template <ChannelFlag Channel>

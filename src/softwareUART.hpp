@@ -8,6 +8,7 @@
 #include <atomic>
 #include <bit>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 //This implementation is mostly a learning exercise to understand UART and timers/interrupts.
@@ -135,7 +136,7 @@ public:
 
             if (state == TXState::START) {
                 txPort.resetPinsAtomic(txPinIndex);
-                updateCompareChannelValueToNextBit<TXFlag>(0);
+                updateCompareChannelValueToNextBit<TXFlag, false>(0);
                 txState = TXState::BIT0;
                 u32 read = txReadCounter.load(std::memory_order::relaxed);
                 const u32 behind = txWriteCounter.load(std::memory_order::relaxed) - read;
@@ -152,7 +153,7 @@ public:
 
             if (state == TXState::RESET) {
                 txPort.setPinsAtomic(txPinIndex);
-                updateCompareChannelValueToNextBit<TXFlag>(0);
+                updateCompareChannelValueToNextBit<TXFlag, false>(0);
                 if ((txWriteCounter.load(std::memory_order::relaxed) -
                      txReadCounter.load(std::memory_order::relaxed)) > 0) {
                     txState = TXState::START;
@@ -168,7 +169,7 @@ public:
                 } else {
                     txPort.resetPinsAtomic(txPinIndex);
                 }
-                updateCompareChannelValueToNextBit<TXFlag>(0);
+                updateCompareChannelValueToNextBit<TXFlag, false>(0);
             }
 
             txState = static_cast<TXState>(static_cast<u8>(state) + 1);
@@ -196,8 +197,9 @@ public:
 
             const u8 bitIndex = static_cast<u8>(state) - 1;
             const u8 portValue = rxPort.template readPinValue<RXPin>();
-            updateCompareChannelValueToNextBit<RXFlag>(0);
+            updateCompareChannelValueToNextBit<RXFlag, false>(0);
             currentRXByte = (currentRXByte | (portValue << bitIndex));
+
             rxState = static_cast<RXState>(static_cast<u8>(state) + 1);
         }
     }
@@ -240,10 +242,24 @@ private:
         RESET,
     };
 
-    template <Timer::ChannelFlag Flag>
+    template <Timer::ChannelFlag Flag, bool RelativeToCurrentCounter>
     static void updateCompareChannelValueToNextBit(const u16 compareValueAddition) {
-        const u16 currCompare = Timer::getCounterValue();
-        const u16 compareValue = static_cast<u16>(currCompare + bitLength) + compareValueAddition;
+        u16 compareValue {};
+        if constexpr (RelativeToCurrentCounter) {
+            const u16 currCompare = Timer::getCounterValue();
+            compareValue = static_cast<u16>(currCompare + bitLength) + compareValueAddition;
+        } else {
+            if constexpr (Flag == TXFlag) {
+                compareValue = static_cast<u16>(lastTXCompareChannelValue + bitLength) + compareValueAddition;
+            } else {
+                compareValue = static_cast<u16>(lastRXCompareChannelValue + bitLength) + compareValueAddition;
+            }
+        }
+        if constexpr (Flag == TXFlag) {
+            lastTXCompareChannelValue = compareValue;
+        } else {
+            lastRXCompareChannelValue = compareValue;
+        }
         Timer::setChannelCompareValue<Flag>(compareValue);
     }
 
@@ -252,7 +268,7 @@ private:
     static void enableXXTimerAndSetCompareValue(const u16 compareValueAddition) {
         // timer ticks every 1 us
         if constexpr (Enabled) {
-            updateCompareChannelValueToNextBit<Flag>(compareValueAddition);
+            updateCompareChannelValueToNextBit<Flag, true>(compareValueAddition);
         }
         Timer::enableCompareChannelInterrupts<Flag, Enabled>();
     }
@@ -296,15 +312,20 @@ private:
     inline static std::array<u8, BufferSize> txBuffer;
     inline static std::array<u8, BufferSize> rxBuffer;
     static volatile inline u8 currentTxByte;
+    static volatile inline u8 currentRXByte;
+
     static volatile inline std::atomic<u32> txReadCounter;
     inline static std::atomic<u32> txWriteCounter;
 
-    static volatile inline u8 currentRXByte;
     static volatile inline std::atomic<u32> rxReadCounter;
     static volatile inline std::atomic<u32> rxWriteCounter;
 
+    static volatile inline u16 lastTXCompareChannelValue{0};
+    static volatile inline u16 lastRXCompareChannelValue{0};
+
     static volatile inline TXState txState = TXState::IDLE;
     static volatile inline RXState rxState = RXState::IDLE;
+
     // TODO: when baud >= 38400 need to switch to timer ticks, instead of microseconds (to avoid
     // error)
 };

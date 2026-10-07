@@ -3,11 +3,13 @@ extern "C" {
 #include "ch32fun.h"
 }
 #include "clock.hpp"
+#include "hardwareUART.hpp"
 #include "interrupts.hpp"
 #include "softwareUART.hpp"
 #include "utils.hpp"
 #include <limits>
 #include <stdio.h>
+
 // use defines to make more meaningful names for our GPIO pins
 #define PIN_1 PD0
 #define PIN_K PD4
@@ -17,32 +19,101 @@ extern "C" {
 using UART = SoftwareUART<Pin::PD_6, Pin::PD_5, 64, 9600>;
 
 static inline bool enabled = true;
+static inline bool enabled2 = true;
 extern "C" {
 void TIM2_IRQHandler();
 void __attribute__((interrupt)) TIM2_IRQHandler() {
-    //UART::onTimerInterrupt();
-    //TIM2_INTFR::setBitsDirect(TIM2_INTFR::UIF{0});
-    // TODO: ^ RETURN THAT
-    if (Clock::Timer2::checkAndClearFlag<Clock::Timer2::InterruptFlag::CC1>()) {
+    UART::onTimerInterrupt();
+    // TIM2_INTFR::setBitsDirect(TIM2_INTFR::UIF{0});
+    //  TODO: ^ RETURN THAT
+    /*using Timer2 = Clock::Timer2;
+    auto flag = Timer2::getInterruptFlag();
+    if (flag.checkAndClear<Timer2::InterruptFlag::CC1IF>() &&
+        Timer2::isCompareChannelEnabled<Timer2::ChannelFlag::CC1>()) {
         enabled = !enabled;
         if (enabled) {
             Port::PC.setPinsAtomic(3);
         } else {
             Port::PC.resetPinsAtomic(3);
         }
-        //printf("%d\n", TIM2_CNT::value());
+        // printf("%d\n", TIM2_CNT::value());
     }
+    if (flag.checkAndClear<Timer2::InterruptFlag::CC2IF>() &&
+        Timer2::isCompareChannelEnabled<Timer2::ChannelFlag::CC2>()) {
+        enabled2 = !enabled2;
+        if (enabled2) {
+            Port::PC.setPinsAtomic(4);
+        } else {
+            Port::PC.resetPinsAtomic(4);
+        }
+    }*/
 }
 
 void EXTI7_0_IRQHandler();
 void __attribute__((interrupt)) EXTI7_0_IRQHandler() {
-    Interrupts::clearFlagEXTI<4>();
+    UART::onEXTIInterrupt();
 
-    Port::PC.enableExternalPinInterrupt<Pin::PC_4, false, Port::ExternalInterruptTrigger::Falling>();
-    printf("Test");
+    //Port::PC.enableExternalPinInterrupt<Pin::PC_4, false, Port::ExternalInterruptTrigger::Falling>();
+
 }
 }
 
+static inline std::array<u32, 128> numbersHistory;
+static inline std::array<u32, 128> numbersHistory2;
+static inline size_t numbersHistoryIndex = 0;
+static inline size_t numbersHistory2Index = 0;
+static inline u32 sleepCount{0};
+static inline bool started{false};
+[[noreturn]]
+static void UARTCalculatorRoutine() {
+    printf("Starting calc \n");
+    //busy wait here since we don't have other "work" to do
+    while (true) {
+        while (UART::bytesAvailableToRead() < 8) {
+            UART::sleepForByteWindow();
+            sleepCount++;
+            if (sleepCount >= 1000 && started) {
+                __disable_irq();
+                printf("Last numbers: \n");
+                for (int i = 0; i < numbersHistory.size(); i += 2) {
+                    if (i + 1 >= numbersHistory.size()) {
+                        break;
+                    }
+                    printf("%u[%x] %u[%x] %u\n", numbersHistory[i], numbersHistory[i], numbersHistory[i+1], numbersHistory[i+1], numbersHistory2[i >> 1]);
+                }
+                /*printf("Last bits: \n");
+                for (int i = 0; i < 512 / 32; i++) {
+                    printf("0b");
+                    for (int j = 0; j < 32; j++) {
+                        printf("%u", UART::rxBitHistory[j + i * 32]);
+                    }
+                    printf("\n");
+                }*/
+                NVIC_SystemReset();
+            }
+        }
+        started = true;
+        sleepCount = 0;
+        //UART::sendString("Received two numbers\n\r");
+        const u32 first = UART::read<u32>();
+        const u32 second = UART::read<u32>();
+        if (first == 0xFFFFFFFF || second == 0xFFFFFFFF) {
+
+        }
+        numbersHistory[numbersHistoryIndex++ & 127] = first;
+        numbersHistory[numbersHistoryIndex++ & 127] = second;
+        numbersHistory2[(numbersHistory2Index++ & 127)] = first + second;
+        //char buffer[32];
+        //mini_snprintf(buffer, sizeof(buffer), "%u\n\r", first + second);
+        //UART::send(first + second);
+        //printf("%u\n", UART::bytesAvailableToRead());
+        UART::send(first + second);
+        //UART::send(second);
+        //UART::sendByte(0);
+        //UART::send(static_cast<u32>(5));
+        //printf("%u %u\n", first, second);
+    }
+}
 int main() {
     // SetupDebugPrintf
     *DMDATA1 = 0x00;
@@ -76,19 +147,17 @@ int main() {
     Interrupts::enableEXTI<true>();
 
     Port::PC.setPinsConfig(
-        PinConfig(PinMode::Output30MHz, PinCnf::UniversalPushPullOutput, 0));
+        PinConfig(PinMode::Output30MHz, PinCnf::UniversalPushPullOutput, false, 0));
 
-    // volatile u32* pcConf = (volatile u32*)0x40011000;
-    //*pcConf = 0x44444441; //CNF0 to push-pull[2-3], MODE0 to output [0-1]
-    volatile u32 *pcSetReset = (volatile u32 *)0x40011010;
-    volatile u32 *pcReset = (volatile u32 *)0x40011014;
-    *pcSetReset = 1;
-    //*pcSetReset = 0b1; //set port 0 to high
     int counter = 0;
     Clock::enableSystickCounter(true, false);
     UART::setup();
     Port::PC.setPinsConfig(
-        PinConfig(PinMode::Output10MHz, PinCnf::UniversalPushPullOutput, 3));
+        PinConfig(PinMode::Output10MHz, PinCnf::UniversalPushPullOutput, false, 3));
+    Port::PC.setPinsConfig(
+       PinConfig(PinMode::Output30MHz, PinCnf::UniversalPushPullOutput, false, 4));
+
+    Port::PC.setPinsAtomic(4);
 
     // UART::sendByte(0);
 
@@ -97,27 +166,16 @@ int main() {
 
 
     // TODO: TEST BLOCK
-    Clock::Timer2::enable<true>(
-        []() { Clock::Timer2::configureAsCompareTimer<
-            combineFlags(Clock::Timer2::ChannelFlag::CC1)>(1); });
-    Clock::Timer2::enableCompareChannelInterrupts<Clock::Timer2::ChannelFlag::CC1, true>();
-    Clock::Timer2::setChannelCompareValue<Clock::Timer2::ChannelFlag::CC1>(25000);
+
+    //UART::sendString("Enabled \n\r");
+    UARTCalculatorRoutine();
     //TODO: TEST BLOCK ^
-    Port::PC.enableExternalPinInterrupt<Pin::PC_4, true, Port::ExternalInterruptTrigger::Falling>();
     while (1) {
 
-        /*UART::sendByteNonBlocking('a');
-        UART::sendByteNonBlocking('b');
-        UART::sendByteNonBlocking('c');
-        auto bit2 = Interrupts::isInterruptEnabled<PFIC_ISR::TIM2_ENABLE>();
+        //UART::sendString("Hello world!\n\r");
         Clock::sleepBusyMs(500);
-        auto bit = Interrupts::isInterruptEnabled<PFIC_ISR::TIM2_ENABLE>();
-        UART::sendByteNonBlocking(bit ? 'O' : 'N');
-        UART::sendByteNonBlocking(bit2 ? 'O' : 'N');
-        UART::sendByteNonBlocking('\r');
-        UART::sendByteNonBlocking('\n');*/
-
-        // UART::sendString("Hello world!");
+        printf("Bytes available %d\n", UART::bytesAvailableToRead());
+        //UART::sendString("Hello world!");
         __asm__ volatile("nop"); // Forces GCC to keep the loop intact
         if (TIM2_CNT::value() > 498) {
         }
