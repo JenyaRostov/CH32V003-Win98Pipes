@@ -7,4 +7,9 @@ QualifierAlignment: Custom
 QualifierOrder: ['inline', 'static', 'constexpr', 'const', 'type']
 BreakTemplateDeclarations: Yes
 PointerAlignment: Left
+
+StatementMacros:
+  - SIZE
+  - ADDRESSLESS_DEFINE_METADATA
+  - DEFINE_BIT
 #SkipMacroDefinitionBody: true
