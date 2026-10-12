@@ -1,16 +1,17 @@
 #pragma once
+#include "ch32fun.h"
 
-#define ENUM_LIST_0(n, id) n##0 = (0 | id << 5)
-#define ENUM_LIST_1(n, id) ENUM_LIST_0(n, id), n##1 = (1 | id << 5)
-#define ENUM_LIST_2(n, id) ENUM_LIST_1(n, id), n##2 = (2 | id << 5)
-#define ENUM_LIST_3(n, id) ENUM_LIST_2(n, id), n##3 = (3 | id << 5)
-#define ENUM_LIST_4(n, id) ENUM_LIST_3(n, id), n##4 = (4 | id << 5)
-#define ENUM_LIST_5(n, id) ENUM_LIST_4(n, id), n##5 = (5 | id << 5)
-#define ENUM_LIST_6(n, id) ENUM_LIST_5(n, id), n##6 = (6 | id << 5)
-#define ENUM_LIST_7(n, id) ENUM_LIST_6(n, id), n##7 = (7 | id << 5)
-#define ENUM_LIST_8(n, id) ENUM_LIST_7(n, id), n##8 = (8 | id << 5)
-#define ENUM_LIST_9(n, id) ENUM_LIST_8(n, id), n##9 = (9 | id << 5)
-#define ENUM_LIST_10(n, id) ENUM_LIST_9(n, id), n##10 = (10 | id << 5)
+#define ENUM_LIST_0(n, id) n##0 = (0 | static_cast<int>(id) << 5)
+#define ENUM_LIST_1(n, id) ENUM_LIST_0(n, id), n##1 = (1 | static_cast<int>(id) << 5)
+#define ENUM_LIST_2(n, id) ENUM_LIST_1(n, id), n##2 = (2 | static_cast<int>(id) << 5)
+#define ENUM_LIST_3(n, id) ENUM_LIST_2(n, id), n##3 = (3 | static_cast<int>(id) << 5)
+#define ENUM_LIST_4(n, id) ENUM_LIST_3(n, id), n##4 = (4 | static_cast<int>(id) << 5)
+#define ENUM_LIST_5(n, id) ENUM_LIST_4(n, id), n##5 = (5 | static_cast<int>(id) << 5)
+#define ENUM_LIST_6(n, id) ENUM_LIST_5(n, id), n##6 = (6 | static_cast<int>(id) << 5)
+#define ENUM_LIST_7(n, id) ENUM_LIST_6(n, id), n##7 = (7 | static_cast<int>(id) << 5)
+#define ENUM_LIST_8(n, id) ENUM_LIST_7(n, id), n##8 = (8 | static_cast<int>(id) << 5)
+#define ENUM_LIST_9(n, id) ENUM_LIST_8(n, id), n##9 = (9 | static_cast<int>(id) << 5)
+#define ENUM_LIST_10(n, id) ENUM_LIST_9(n, id), n##10 = (10 | static_cast<int>(id) << 5)
 
 #define GLUE(a, b) a##b
 #define EVAL(a, b) GLUE(a, b)

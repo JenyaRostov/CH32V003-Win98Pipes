@@ -1,11 +1,11 @@
 // ReSharper disable CppMemberFunctionMayBeStatic
 #pragma once
+#include "regs.hpp"
 #include "interrupts.hpp"
 #include "peripheral.hpp"
 #include "pin.hpp"
-#include "register_flag.hpp"
-#include "regs.hpp"
 #include "utils.hpp"
+#include "register_flag.hpp"
 
 #include <utility>
 
@@ -58,12 +58,13 @@ private:
             value = (value & ~mask) | values;
             *reinterpret_cast<UReg_32_ptr>(BaseAddr) = value;
 
-            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x0C);
+            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x0C, 32);
             const auto inputPullUpMask =
-                ((static_cast<PinConfig>(args).inputPullUp << static_cast<PinConfig>(args).index) |
+                ((1 << static_cast<PinConfig>(args).index) |
                  ...);
-
-            *reg = (*reg & ~inputPullUpMask) | inputPullUpMask;
+            const auto inputPullUpValues = ((static_cast<PinConfig>(args).inputPullUp << static_cast<PinConfig>(args).index) |
+                 ...);
+            *reg = (*reg & ~inputPullUpMask) | inputPullUpValues;
         }
 
         // Both of these methods below work well with constexpr arguments. If
@@ -73,7 +74,8 @@ private:
         template <ImplicitlyConvertibleToU8... Pins>
         [[RELEASE_INLINE_ATTR]]
         void setPinsAtomic(const Pins... args) const {
-            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x10);
+            //BSHR is 32 bit but set bits are lower 16 (and must be addressed only as 16 bit word)
+            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x10, 16);
             *reg = ((1 << static_cast<u8>(args)) | ...);
         }
 
@@ -81,14 +83,15 @@ private:
         template <ImplicitlyConvertibleToU8... Pins>
         [[RELEASE_INLINE_ATTR]]
         void resetPinsAtomic(const Pins... args) const {
-            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x14);
+            //same as above, but higher 16 bits of BSHR reg.
+            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x12, 16);
             *reg = ((1 << static_cast<u8>(args)) | ...);
         }
 
         template <Pin Pin>
         [[nodiscard]] [[ALWAYS_INLINE_ATTR]]
         u8 readPinValue() const {
-            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x08);
+            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x08, 32);
             return (*reg & (1 << pinToIndex(Pin))) != 0;
         }
 
@@ -165,8 +168,7 @@ public:
 
         if constexpr (portIndex == 0) {
             return PA;
-        }
-        if constexpr (portIndex == 1) {
+        } else if constexpr (portIndex == 1) {
             return PC;
         } else {
             static_assert(portIndex == 2, "Invalid port index");

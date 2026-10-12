@@ -1,5 +1,8 @@
 ﻿#pragma once
 #include <limits>
+#include <concepts>
+#include "ch32fun.h"
+#include "utils.hpp"
 
 template <typename Register>
 concept IsValidDirectAndSelfRegisterTyp = requires {
@@ -23,7 +26,6 @@ public:
         }
     }
 
-    [[ALWAYS_INLINE_ATTR]]
     ~RegisterFlag() {
         *Register::self() = currentFlags;
     }

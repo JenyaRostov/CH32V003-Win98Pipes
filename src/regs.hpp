@@ -7,14 +7,24 @@
     using RegisterPointerType = UReg_##size##_ptr;
 
 #define DEFINE_METADATA(className, addr) \
-    using ParentType = className;                 \
+    using ParentType = className;        \
     SET_BITS_FUNC(className, addr)       \
     GET_BITS_FUNC(className, addr)
 
 #define DEFINE_METADATA_DIRECT_WRITE(className, addr) \
-    using ParentType = className;                              \
+    using ParentType = className;                     \
     SET_BITS_FUNC_DIRECT(className, addr)             \
     GET_BITS_FUNC(className, addr)
+
+#define ADDRESSLESS_DEFINE_METADATA(className) \
+    using ParentType = className;              \
+    ADDRESSLESS_SET_BITS_FUNC(className)       \
+    ADDRESSLESS_GET_BITS_FUNC(className)
+
+#define ADDRESSLESS_DEFINE_METADATA_DIRECT_WRITE(className) \
+    using ParentType = className;                           \
+    ADDRESSLESS_SET_BITS_FUNC_DIRECT(className)             \
+    ADDRESSLESS_GET_BITS_FUNC(className)
 
 #define DEFINE_BIT(name, pos, type, _sizeInBits)      \
     struct name {                                     \
@@ -26,10 +36,29 @@
         constexpr name(type val) : value(val) {}      \
     };
 
-#define DEFINE_SELF(addr)                                     \
+#define DEFINE_ENUM_BACKING_CLASS(name) using EnumBackingType = name##Enums;
+
+#define DEFINE_ENUM_BACKED_BIT(name, pos, backingType, _sizeInBits, enumName)                   \
+    struct name {                                                                               \
+        using SentinelType = ParentType;                                                        \
+        static constexpr u8 position = pos;                                                     \
+        static constexpr u8 sizeInBits = _sizeInBits;                                           \
+        backingType value = {};                                                                 \
+        constexpr name() = delete;                                                              \
+        constexpr name(EnumBackingType::enumName val) : value(static_cast<backingType>(val)) {} \
+    };
+
+#define DEFINE_SELF(addr)                                                        \
+    [[ALWAYS_INLINE_ATTR]] static inline RegisterPointerType self() {            \
+        return reinterpret_cast<RegisterPointerType>(addr);                      \
+    }                                                                            \
+    [[ALWAYS_INLINE_ATTR]] static inline StorageType value() { return *self(); } \
+    static constexpr u32 Addr = addr;
+
+#define ADDRESSLESS_DEFINE_SELF()                                     \
     [[ALWAYS_INLINE_ATTR]] static inline RegisterPointerType self() { \
-        return reinterpret_cast<RegisterPointerType>(addr);                             \
-    }                                                                  \
+        return reinterpret_cast<RegisterPointerType>(BaseAddr);       \
+    }                                                                 \
     [[ALWAYS_INLINE_ATTR]] static inline StorageType value() { return *self(); }
 
 // Assumes sequential register placement
@@ -42,6 +71,15 @@
     SET_BIT_MULTIBIT_REGISTER_FUNC_DIRECT(name, addr)         \
     GET_BIT_MULTIBIT_REGISTER_FUNC(name, addr)
 
+#define UNPACK(...) __VA_ARGS__
+
+#define ADDRESSLESS_REGISTER(name, definition, enums) \
+    struct name##Enums {                              \
+        UNPACK enums                                  \
+    };                                                \
+    template <u32 BaseAddr>                           \
+    struct name definition
+
 struct CLOCK_CTRL {
     SIZE(32)
     DEFINE_METADATA(CLOCK_CTRL, 0x40021000)
@@ -50,9 +88,9 @@ struct CLOCK_CTRL {
     DEFINE_BIT(PLLReady, 25, u8, 1)
 };
 
-struct CLOCK_CFG {
+struct RCC_CFGR0 {
     SIZE(32)
-    DEFINE_METADATA(CLOCK_CFG, 0x40021004)
+    DEFINE_METADATA(RCC_CFGR0, 0x40021004)
 
     DEFINE_BIT(SystemClockSRC, 0, u8, 2)
     DEFINE_BIT(HBPrescaler, 4, u8, 4)
@@ -78,16 +116,6 @@ struct SYSTICK_COUNTER {
     DEFINE_SELF(0xE000F008)
 };
 
-struct PB2_CLOCK_ENABLE {
-    SIZE(32)
-    DEFINE_METADATA(PB2_CLOCK_ENABLE, 0x40021018)
-
-    DEFINE_BIT(PAEnable, 2, u8, 1)
-    DEFINE_BIT(PCEnable, 4, u8, 1)
-    DEFINE_BIT(PDEnable, 5, u8, 1)
-    DEFINE_BIT(AFIOEnable, 0, u8, 1)
-};
-
 struct PB1_CLOCK_ENABLE {
     SIZE(32)
     DEFINE_METADATA(PB1_CLOCK_ENABLE, 0x4002101C)
@@ -95,6 +123,22 @@ struct PB1_CLOCK_ENABLE {
     DEFINE_BIT(TIM2Enable, 0, u8, 1)
 };
 
+struct PB2_CLOCK_ENABLE {
+    SIZE(32)
+    DEFINE_METADATA(PB2_CLOCK_ENABLE, 0x40021018)
+
+    DEFINE_BIT(AFIOEnable, 0, u8, 1)
+    DEFINE_BIT(PAEnable, 2, u8, 1)
+    DEFINE_BIT(PCEnable, 4, u8, 1)
+    DEFINE_BIT(PDEnable, 5, u8, 1)
+    DEFINE_BIT(USART1Enabled, 14, u8, 1)
+};
+
+struct HB_CLOCK_ENABLE {
+    SIZE(32)
+    DEFINE_METADATA(HB_CLOCK_ENABLE, 0x40021014)
+    DEFINE_BIT(DMAEnable, 0, u8, 1)
+};
 struct PB1_CLOCK_RESET {
     SIZE(32)
     DEFINE_METADATA_DIRECT_WRITE(PB1_CLOCK_RESET, 0x40021010)
@@ -107,6 +151,7 @@ struct PB2_CLOCK_RESET {
     DEFINE_METADATA_DIRECT_WRITE(PB2_CLOCK_RESET, 0x4002100C)
 
     DEFINE_BIT(AFIOReset, 0, u8, 1)
+    DEFINE_BIT(USART1Reset, 14, u8, 1)
 };
 
 struct PFIC_IENR {
@@ -185,7 +230,7 @@ struct TIM2_SWEVGR {
 };
 
 struct TIM2_CHCTLR1 {
-    SIZE(32)
+    SIZE(16)
     DEFINE_SELF(0x40000018)
     DEFINE_METADATA(TIM2_CHCTLR1, 0x40000018)
 
@@ -199,7 +244,7 @@ struct TIM2_CHCTLR1 {
 };
 
 struct TIM2_CHCTLR2 {
-    SIZE(32)
+    SIZE(16)
     DEFINE_METADATA(TIM2_CHCTLR1, 0x4000001C)
 
     DEFINE_BIT(CC3S, 0, u8, 2)
@@ -221,7 +266,7 @@ struct TIM2_CHCVR {
 };
 
 struct TIM2_CCER {
-    SIZE(32)
+    SIZE(16)
     DEFINE_METADATA(TIM2_CCER, 0x40000020)
 
     DEFINE_BIT(CC1E, 0, u8, 1)
@@ -229,6 +274,7 @@ struct TIM2_CCER {
     DEFINE_BIT(CC3E, 8, u8, 1)
     DEFINE_BIT(CC4E, 12, u8, 1)
 };
+
 struct AFIO_EXTICR {
     SIZE(32)
     DEFINE_SELF(0x40010008)
@@ -254,3 +300,85 @@ struct EXTI_INTFR {
     DEFINE_SELF(0x40010414)
     DEFINE_METADATA_DIRECT_WRITE(EXTI_INTFR, 0x40010414)
 };
+
+struct USART_STATR {
+    SIZE(32)
+    DEFINE_METADATA_DIRECT_WRITE(USART_STATR, 0x40013800)
+    DEFINE_BIT(IDLE, 4, u8, 1)
+};
+
+struct USART_CTLR1 {
+    SIZE(32)
+    DEFINE_METADATA(USART_CTLR1, 0x4001380C)
+    DEFINE_BIT(ReceiverEnable, 2, u8, 1)
+    DEFINE_BIT(TransmitterEnable, 3, u8, 1)
+    DEFINE_BIT(USARTEnable, 13, u8, 1)
+};
+
+struct USART_CTLR2 {
+    SIZE(32)
+    DEFINE_METADATA(USART_CTLR2, 0x40013810)
+};
+
+struct USART_CTLR3 {
+    SIZE(32)
+    DEFINE_METADATA(USART_CTLR3, 0x40013814)
+    DEFINE_BIT(DMARXEnable, 6, u8, 1)
+    DEFINE_BIT(DMATXEnable, 7, u8, 1)
+};
+
+struct USART_BRR {
+    SIZE(32)
+    DEFINE_METADATA_DIRECT_WRITE(USART_BRR, 0x40013808)
+    DEFINE_BIT(DIVFraction, 0, u8, 4)
+    DEFINE_BIT(DIVMantissa, 4, u16, 12)
+};
+
+struct USART_DATAR {
+    SIZE(32)
+    DEFINE_SELF(0x40013804)
+};
+
+ADDRESSLESS_REGISTER(
+    DMA_CFGR,
+    {
+        SIZE(32)
+        DEFINE_ENUM_BACKING_CLASS(DMA_CFGR)
+        ADDRESSLESS_DEFINE_METADATA(DMA_CFGR)
+        DEFINE_BIT(Enable, 0, u8, 1)
+        DEFINE_ENUM_BACKED_BIT(DataTransferDirection, 4, u8, 1, DataTransferDirection)
+        DEFINE_BIT(CyclicModeEnabled, 5, u8, 1)
+        DEFINE_BIT(PeripheralAddressIncrementEnabled, 6, u8, 1)
+        DEFINE_BIT(MemoryAddressIncrementEnabled, 7, u8, 1)
+        DEFINE_ENUM_BACKED_BIT(PeripheralAddressWidth, 8, u8, 2, PeripheralAddressWidth)
+        DEFINE_ENUM_BACKED_BIT(MemoryAddressWidth, 10, u8, 2, MemoryAddressWidth)
+        DEFINE_ENUM_BACKED_BIT(ChannelPrioritySetting, 12, u8, 2, ChannelPriority)
+    },
+    (enum class DataTransferDirection : u8{FromPeripheral = 0, FromMemory = 1};
+     enum class PeripheralAddressWidth : u8{Bits8 = 0b00, Bits16 = 0b01, Bits32 = 0b10};
+     enum class MemoryAddressWidth : u8{Bits8 = 0b00, Bits16 = 0b01, Bits32 = 0b10};
+     enum class ChannelPriority : u8{Low = 0b00, Medium = 0b01, High = 0b10, VeryHigh = 0b11};));
+
+ADDRESSLESS_REGISTER(
+    DMA_CNTR,
+    {
+        SIZE(32)
+        ADDRESSLESS_DEFINE_SELF()
+    },
+    ());
+
+ADDRESSLESS_REGISTER(
+    DMA_PADDR,
+    {
+        SIZE(32)
+        ADDRESSLESS_DEFINE_SELF()
+    },
+    ());
+
+ADDRESSLESS_REGISTER(
+    DMA_MADDR,
+    {
+        SIZE(32)
+        ADDRESSLESS_DEFINE_SELF()
+    },
+    ());
