@@ -89,7 +89,7 @@ private:
         }
 
         template <Pin Pin>
-        [[nodiscard]] [[ALWAYS_INLINE_ATTR]]
+        [[ALWAYS_INLINE_ATTR]] [[nodiscard]]
         u8 readPinValue() const {
             const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x08, 32);
             return (*reg & (1 << pinToIndex(Pin))) != 0;

@@ -5,14 +5,14 @@
 #include "utils.hpp"
 
 template <typename Register>
-concept IsValidDirectAndSelfRegisterTyp = requires {
+concept IsValidDirectAndSelfRegisterType = requires {
     Register::setBitsDirect();
     Register::self;
     Register::value();
 };
 
 enum class RegisterClearOperation { W0C, W1C };
-template <IsValidDirectAndSelfRegisterTyp Register, typename EnumOrBitIndex, typename Storage,
+template <IsValidDirectAndSelfRegisterType Register, typename EnumOrBitIndex, typename Storage,
           RegisterClearOperation ClearOperation>
     requires std::unsigned_integral<Storage>
 class RegisterFlag {

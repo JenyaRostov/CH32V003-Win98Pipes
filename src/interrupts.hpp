@@ -16,14 +16,19 @@ public:
     }
 
     template <auto Bit>
-        requires IsValidBitStruct<decltype(Bit)>
+        requires IsConstructibleValidBitStruct<decltype(Bit)>
     [[ALWAYS_INLINE_ATTR]]
-    static void enableInterrupt() {
-        enableInterrupt(Bit);
+    static void enableInterrupt(const bool enabled) {
+        using BitType = decltype(Bit);
+        if (enabled) {
+            PFIC_IENR::setBit(BitType(Bit.position, true));
+        } else {
+            PFIC_IRER::setBit(BitType(Bit.position, true));
+        }
     }
 
     template <IsValidBitStruct Bit>
-    [[ALWAYS_INLINE_ATTR]]
+    [[ALWAYS_INLINE_ATTR]] [[nodiscard]]
     static bool isInterruptEnabled() {
         return PFIC_ISR::getBit<Bit>();
     }

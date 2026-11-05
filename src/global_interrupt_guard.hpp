@@ -26,3 +26,29 @@ public:
 private:
     bool interruptsWereEnabled;
 };
+
+class ManualGlobalInterruptGuard {
+public:
+    ManualGlobalInterruptGuard() {
+        interruptsWereEnabled = __isenabled_irq();
+        compilerBarrier(); //to prevent reorderings especially during inlining
+        if (interruptsWereEnabled) {
+            __disable_irq();
+        }
+        compilerBarrier();
+    }
+
+    void release() {
+        compilerBarrier();
+        if (interruptsWereEnabled) {
+            __enable_irq();
+        }
+        compilerBarrier();
+    }
+    ManualGlobalInterruptGuard(const ManualGlobalInterruptGuard& other) = delete;
+    ManualGlobalInterruptGuard(ManualGlobalInterruptGuard&& other) = delete;
+    ManualGlobalInterruptGuard& operator=(const ManualGlobalInterruptGuard& other) = delete;
+    ManualGlobalInterruptGuard& operator=(ManualGlobalInterruptGuard&& other) = delete;
+private:
+    bool interruptsWereEnabled;
+};

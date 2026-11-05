@@ -26,6 +26,8 @@
     ADDRESSLESS_SET_BITS_FUNC_DIRECT(className)             \
     ADDRESSLESS_GET_BITS_FUNC(className)
 
+#define SNAPSHOTTABLE_DEFINE_METADATA(className) SNAPSHOTTABLE_GET_BITS_FUNC()
+
 #define DEFINE_BIT(name, pos, type, _sizeInBits)      \
     struct name {                                     \
         using SentinelType = ParentType;              \
@@ -48,12 +50,21 @@
         constexpr name(EnumBackingType::enumName val) : value(static_cast<backingType>(val)) {} \
     };
 
-#define DEFINE_SELF(addr)                                                        \
-    [[ALWAYS_INLINE_ATTR]] static inline RegisterPointerType self() {            \
-        return reinterpret_cast<RegisterPointerType>(addr);                      \
-    }                                                                            \
-    [[ALWAYS_INLINE_ATTR]] static inline StorageType value() { return *self(); } \
+#define DEFINE_SELF(addr)                                                                  \
+    [[ALWAYS_INLINE_ATTR]] static inline RegisterPointerType self() {                      \
+        return reinterpret_cast<RegisterPointerType>(addr);                                \
+    }                                                                                      \
+    [[ALWAYS_INLINE_ATTR]] static inline StorageType value() { return *self(); }           \
+    [[ALWAYS_INLINE_ATTR]] static inline void setValue(StorageType val) { *self() = val; } \
     static constexpr u32 Addr = addr;
+
+#define DEFINE_SNAPSHOTTABLE_SELF(regType, addr)                                               \
+    DEFINE_SELF(addr)                                                                          \
+    [[ALWAYS_INLINE_ATTR]] static inline ParentType snapshot() { return ParentType(value()); } \
+                                                                                               \
+private:                                                                                       \
+    regType(StorageType value) : snapshotValue(value) {}                                       \
+    StorageType snapshotValue;
 
 #define ADDRESSLESS_DEFINE_SELF()                                     \
     [[ALWAYS_INLINE_ATTR]] static inline RegisterPointerType self() { \
@@ -158,6 +169,9 @@ struct PFIC_IENR {
     DEFINE_MULTISLOT_REGISTER_METADATA_DIRECT(PFIC_IENR, 0xE000E100)
 
     DEFINE_BIT(EXTI_ENABLE, 20, u8, 1)
+    DEFINE_BIT(DMA_CH1_ENABLE, 22, u8, 1)
+    DEFINE_BIT(DMA_CH5_ENABLE, 26, u8, 1)
+    DEFINE_BIT(USART_ENABLE, 32, u8, 1)
     DEFINE_BIT(TIM2_ENABLE, 38, u8, 1)
 };
 
@@ -304,7 +318,11 @@ struct EXTI_INTFR {
 struct USART_STATR {
     SIZE(32)
     DEFINE_METADATA_DIRECT_WRITE(USART_STATR, 0x40013800)
+    SNAPSHOTTABLE_DEFINE_METADATA(USART_STATR)
     DEFINE_BIT(IDLE, 4, u8, 1)
+    DEFINE_BIT(TC, 6, u8, 1)  // transmission complete
+    DEFINE_BIT(TXE, 7, u8, 1) // tx register empty
+    DEFINE_SNAPSHOTTABLE_SELF(USART_STATR, 0x40013800)
 };
 
 struct USART_CTLR1 {
@@ -312,6 +330,7 @@ struct USART_CTLR1 {
     DEFINE_METADATA(USART_CTLR1, 0x4001380C)
     DEFINE_BIT(ReceiverEnable, 2, u8, 1)
     DEFINE_BIT(TransmitterEnable, 3, u8, 1)
+    DEFINE_BIT(TXEmptyInterruptEnable, 7, u8, 1)
     DEFINE_BIT(USARTEnable, 13, u8, 1)
 };
 
@@ -346,6 +365,7 @@ ADDRESSLESS_REGISTER(
         DEFINE_ENUM_BACKING_CLASS(DMA_CFGR)
         ADDRESSLESS_DEFINE_METADATA(DMA_CFGR)
         DEFINE_BIT(Enable, 0, u8, 1)
+        DEFINE_ENUM_BACKED_BIT(TCIE, 1, u8, 1, TCIE)
         DEFINE_ENUM_BACKED_BIT(DataTransferDirection, 4, u8, 1, DataTransferDirection)
         DEFINE_BIT(CyclicModeEnabled, 5, u8, 1)
         DEFINE_BIT(PeripheralAddressIncrementEnabled, 6, u8, 1)
@@ -357,7 +377,9 @@ ADDRESSLESS_REGISTER(
     (enum class DataTransferDirection : u8{FromPeripheral = 0, FromMemory = 1};
      enum class PeripheralAddressWidth : u8{Bits8 = 0b00, Bits16 = 0b01, Bits32 = 0b10};
      enum class MemoryAddressWidth : u8{Bits8 = 0b00, Bits16 = 0b01, Bits32 = 0b10};
-     enum class ChannelPriority : u8{Low = 0b00, Medium = 0b01, High = 0b10, VeryHigh = 0b11};));
+     enum class ChannelPriority : u8{Low = 0b00, Medium = 0b01, High = 0b10, VeryHigh = 0b11};
+     enum class InterruptsEnabled : u8{Disabled = 0, Enabled = 1};
+     enum class TCIE : u8 {Disabled = 0, Enabled = 1};));
 
 ADDRESSLESS_REGISTER(
     DMA_CNTR,
@@ -382,3 +404,13 @@ ADDRESSLESS_REGISTER(
         ADDRESSLESS_DEFINE_SELF()
     },
     ());
+
+struct DMA_INTFR {
+    SIZE(32)
+    DEFINE_SELF(0x40020000)
+};
+struct DMA_INTFCR {
+    SIZE(32)
+    DEFINE_SELF(0x40020004)
+    DEFINE_METADATA_DIRECT_WRITE(DMA_INTFCR, 0x40020004)
+};

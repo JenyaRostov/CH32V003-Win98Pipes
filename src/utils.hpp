@@ -64,10 +64,24 @@ template <typename T>
 concept IsValidBitStruct = requires {
     T::position;
     T::sizeInBits;
+    T::value;
 
     requires std::same_as<std::remove_cvref_t<decltype(T::position)>, u8>;
     requires std::same_as<std::remove_cvref_t<decltype(T::sizeInBits)>, u8>;
     requires std::unsigned_integral<decltype(T::value)>;
+
+
+};
+
+template <typename T>
+concept IsConstructibleValidBitStruct = requires
+{
+    requires IsValidBitStruct<T>;
+    //constexpr Bit(const u8 pos)
+    requires std::is_constructible_v<T, const u8>;
+
+    //constexpr Bit(const u8 pos, const bool val)
+    requires std::is_constructible_v<T, const u8, const bool>;
 };
 
 template <typename T>
@@ -116,6 +130,7 @@ constexpr auto concatBits() {
 
     constexpr size_t N = sizeof...(Bits);
     constexpr std::array<CommonType, N> packed{Bits...};
+    // Bit can have position 255 only when created from bitIf evaluated to false. We ignore these
     constexpr size_t matchCount = [&]() {
         size_t count = 0;
         for (const auto& bit : packed) {
@@ -139,7 +154,15 @@ constexpr auto concatBits() {
         return std::make_tuple(packed[indices[Is]]...);
     }(std::make_index_sequence<matchCount>{});
 }
-
+template <typename T, auto... Bits>
+    requires (std::unsigned_integral<T> && (IsValidBitStruct<decltype(Bits)> && ...))
+[[RELEASE_INLINE_ATTR]]
+constexpr inline static T collapseBits() {
+    if constexpr (sizeof...(Bits) == 0) {
+        return 0;
+    }
+    return ((static_cast<T>(Bits.value) << Bits.position) | ...);
+}
 template <typename T>
 concept IsTupleLike = requires(T t) {
     typename std::tuple_size<std::remove_cvref_t<T>>::type;
@@ -297,7 +320,7 @@ concept IsBitTuple = IsTupleLike<T> && []() {
 
 #define GET_BITS_FUNC(className, addr)                                                          \
     template <IsValidBitStruct... Args>                                                         \
-    [[RELEASE_INLINE_ATTR]]                                                                     \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
     static inline StorageType getBits(const Args... rest) {                                     \
                                                                                                 \
         RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                \
@@ -306,23 +329,45 @@ concept IsBitTuple = IsTupleLike<T> && []() {
         return *reg & mask;                                                                     \
     }                                                                                           \
     template <IsValidBitStruct Bit>                                                             \
-    [[RELEASE_INLINE_ATTR]]                                                                     \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
     static inline StorageType getBit() {                                                        \
         RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                \
         const StorageType mask = ((getBitMask<StorageType>(Bit::sizeInBits) << Bit::position)); \
         return (*reg & mask) >> Bit::position;                                                  \
     }                                                                                           \
     template <u8 Bit>                                                                           \
-    [[RELEASE_INLINE_ATTR]]                                                                     \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
     static inline StorageType getBit() {                                                        \
         RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                \
         const StorageType mask = ((getBitMask<StorageType>(1) << Bit));                         \
         return *reg & mask;                                                                     \
     }
 
+#define SNAPSHOTTABLE_GET_BITS_FUNC()                                                           \
+    template <IsValidBitStruct... Args>                                                         \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
+    inline StorageType snapshotGetBits(const Args... rest) {                                    \
+                                                                                                \
+        const StorageType mask =                                                                \
+            ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...);                \
+        return snapshotValue & mask;                                                            \
+    }                                                                                           \
+    template <IsValidBitStruct Bit>                                                             \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
+    inline StorageType snapshotGetBit() {                                                       \
+        const StorageType mask = ((getBitMask<StorageType>(Bit::sizeInBits) << Bit::position)); \
+        return (snapshotValue & mask) >> Bit::position;                                         \
+    }                                                                                           \
+    template <u8 Bit>                                                                           \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
+    inline StorageType snapshotGetBit() {                                                       \
+        const StorageType mask = ((getBitMask<StorageType>(1) << Bit));                         \
+        return snapshotValue & mask;                                                            \
+    }
+
 #define ADDRESSLESS_GET_BITS_FUNC(className)                                                    \
     template <IsValidBitStruct... Args>                                                         \
-    [[RELEASE_INLINE_ATTR]]                                                                     \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
     static inline StorageType getBits(const Args... rest) {                                     \
                                                                                                 \
         RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));            \
@@ -331,14 +376,14 @@ concept IsBitTuple = IsTupleLike<T> && []() {
         return *reg & mask;                                                                     \
     }                                                                                           \
     template <IsValidBitStruct Bit>                                                             \
-    [[RELEASE_INLINE_ATTR]]                                                                     \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
     static inline StorageType getBit() {                                                        \
         RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));            \
         const StorageType mask = ((getBitMask<StorageType>(Bit::sizeInBits) << Bit::position)); \
         return (*reg & mask) >> Bit::position;                                                  \
     }                                                                                           \
     template <u8 Bit>                                                                           \
-    [[RELEASE_INLINE_ATTR]]                                                                     \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
     static inline StorageType getBit() {                                                        \
         RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));            \
         const StorageType mask = ((getBitMask<StorageType>(1) << Bit));                         \
@@ -347,7 +392,7 @@ concept IsBitTuple = IsTupleLike<T> && []() {
 
 #define GET_BIT_MULTIBIT_REGISTER_FUNC(className, multibitBaseAddr)            \
     template <IsValidBitStruct Bit>                                            \
-    [[RELEASE_INLINE_ATTR]]                                                    \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                      \
     static inline u8 getBit() {                                                \
         UReg_32_ptr regBase = reinterpret_cast<UReg_32_ptr>(multibitBaseAddr); \
                                                                                \

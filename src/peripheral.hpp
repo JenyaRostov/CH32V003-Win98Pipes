@@ -4,9 +4,17 @@
 
 struct Tim2Peripheral {};
 struct AFIOPeripheral {};
+struct USART1Peripheral {};
+struct DMAPeripheral {};
 
 template <typename PeripheralTag>
 struct PeripheralTraits;
+
+template <typename T>
+concept ResettablePeripheral = requires {
+    typename PeripheralTraits<T>::ResetRegister;
+    typename PeripheralTraits<T>::ResetBit;
+};
 
 template <>
 struct PeripheralTraits<Tim2Peripheral> {
@@ -23,6 +31,21 @@ struct PeripheralTraits<AFIOPeripheral> {
     using ClockEnableRegister = PB2_CLOCK_ENABLE;
     using ClockEnableBit = PB2_CLOCK_ENABLE::AFIOEnable;
 };
+
+template <>
+struct PeripheralTraits<USART1Peripheral> {
+    using ResetRegister = PB2_CLOCK_RESET;
+    using ResetBit = PB2_CLOCK_RESET::USART1Reset;
+    using ClockEnableRegister = PB2_CLOCK_ENABLE;
+    using ClockEnableBit = PB2_CLOCK_ENABLE::USART1Enabled;
+};
+
+template <>
+struct PeripheralTraits<DMAPeripheral> {
+    using ClockEnableRegister = HB_CLOCK_ENABLE;
+    using ClockEnableBit = HB_CLOCK_ENABLE::DMAEnable;
+};
+
 template <typename PeripheralTag>
 class Peripheral {
 private:
@@ -39,6 +62,21 @@ public:
     }
 
     //Enables the clock for a peripheral in the clock tree
+    template <bool Enabled>
+    static void enableClock() {
+        ClockEnableRegister::setBitsRMW(ClockEnableBit{Enabled});
+    }
+};
+
+//special cased since DMA does not have a reset register
+template <>
+class Peripheral<DMAPeripheral> {
+private:
+    using Traits = PeripheralTraits<DMAPeripheral>;
+    using ClockEnableRegister = Traits::ClockEnableRegister;
+    using ClockEnableBit = Traits::ClockEnableBit;
+
+public:
     template <bool Enabled>
     static void enableClock() {
         ClockEnableRegister::setBitsRMW(ClockEnableBit{Enabled});
