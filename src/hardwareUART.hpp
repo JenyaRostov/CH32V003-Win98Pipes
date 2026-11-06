@@ -1,11 +1,11 @@
 ﻿#pragma once
 #include "clock.hpp"
 #include "dma.hpp"
+#include "monotonic_ring_buffer.hpp"
 #include "peripheral.hpp"
 #include "pin.hpp"
 #include "port.hpp"
 #include "regs.hpp"
-
 #include <array>
 #include <cstdio>
 #include <cstring>
@@ -68,13 +68,7 @@ public:
         // critical section because this code is not reentrant (due to lack of atomics extension on
         // ch32v003)
         GlobalInterruptGuard guard;
-        const u32 write = txWriteCounter;
-        // drop newest
-        if (write - txReadCounter >= BufferSize) {
-            return;
-        }
-        txBuffer[(write & (BufferSize - 1))] = byte;
-        txWriteCounter = write + 1;
+        txBuffer.write(byte);
         if (isTXIdle) {
             startTXAndFlushByte();
         }
@@ -83,27 +77,7 @@ public:
     template <size_t Size>
     static void sendBytes(const char* ptr) {
         GlobalInterruptGuard guard;
-        u32 write = txWriteCounter;
-        const u32 read = txReadCounter;
-        const u32 buffered = write - read;
-        if (buffered > BufferSize || Size > BufferSize - buffered) {
-            printf("Buffer write overflow! %d %d\n", write, txReadCounter);
-            return;
-        }
-        if constexpr (Size <= 4) {
-#pragma GCC unroll 4
-            for (size_t i = 0; i < Size; ++i) {
-                txBuffer[write & (BufferSize - 1)] = ptr[i];
-                write++;
-            }
-        } else {
-            for (size_t i = 0; i < Size; ++i) {
-                txBuffer[write & (BufferSize - 1)] = ptr[i];
-                write++;
-            }
-        }
-
-        txWriteCounter = write;
+        txBuffer.template write<Size>(ptr);
         if (isTXIdle) {
             startTXAndFlushByte();
         }
@@ -151,7 +125,6 @@ public:
     }
     [[nodiscard]]
     static u32 bytesAvailableToRead() {
-        // TODO: Previous impl
         const u32 numTransfers = DMA<5>::getNumOfDataTransfers();
         const u32 loops = rxDMALoops;
         const u32 readCounter = rxReadCounter;
@@ -179,9 +152,7 @@ public:
         if (txEmpty) {
             ManualGlobalInterruptGuard guard;
             compilerBarrier();
-            const u32 write = txWriteCounter;
-            const u32 read = txReadCounter;
-            if (write == read) {
+            if (txBuffer.isEmpty()) {
                 Ctrl1::setBitsRMW(Ctrl1::TXEmptyInterruptEnable{false});
                 isTXIdle = true;
                 guard.release();
@@ -213,13 +184,7 @@ private:
     }
 
     // flushes a byte from txBuffer into UART
-    static void flushByte() {
-        // this method is not reentrant and is not called in reentrant way (so no guard)
-        const u32 read = txReadCounter;
-        const u8 byte = txBuffer[(read & (BufferSize - 1))];
-        USART_DATAR::setValue(byte);
-        txReadCounter = read + 1;
-    }
+    static void flushByte() { USART_DATAR::setValue(txBuffer.template read<u8>()); }
 
     template <typename T>
     static std::array<u8, sizeof(T)> readRXSlice() {
@@ -240,9 +205,9 @@ private:
         return temp;
     }
 
-    inline static std::array<u8, BufferSize> txBuffer;
-    inline static volatile u32 txWriteCounter;
-    inline static volatile u32 txReadCounter;
+    inline static MonotonicRingBuffer<BufferSize, OverflowPolicy::DropNew,
+                                      ThreadSafetyPolicy::Disabled, ThreadSafetyPolicy::Disabled>
+        txBuffer;
     inline static volatile bool isTXIdle = true;
     inline static volatile u32 rxDMALoops;
     inline static volatile u32 rxReadCounter;
