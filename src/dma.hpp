@@ -64,6 +64,11 @@ public:
         }
     }
 
+    static void configureData(volatile void* memoryAddress, u16 numOfDataTransfers) {
+        *CNTR::self() = numOfDataTransfers;
+        *MADDR::self() = reinterpret_cast<u32>(memoryAddress);
+    }
+
     static void enable() { CFGR::setBitsRMW(typename CFGR::Enable{true}); }
 
     [[nodiscard]]

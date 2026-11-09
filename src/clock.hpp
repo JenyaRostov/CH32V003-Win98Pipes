@@ -189,7 +189,7 @@ public:
         RCC_CFGR0::setBitsRMW(RCC_CFGR0::SystemClockSRC{0b10}, // pll as source
                               RCC_CFGR0::HBPrescaler{0b000}    // disabled
         );
-        clockFrequency = 48000000; // 48mhz
+        clockFrequency = 48'000'000; // 48mhz
         ticksPerUs = 48;
     }
 
@@ -204,6 +204,7 @@ public:
     }
 
     // no overflow check, just dont pass very big values here.
+    //TODO: Add std::micro overload
     [[NO_INLINE_ATTR]]
     static void sleepBusy(u32 us) {
         if (us == 0)
@@ -224,6 +225,6 @@ public:
 private:
     inline static volatile bool isPLLEnabled; // to not check every time we want to sleep. 0 at init
     inline static volatile u32 clockFrequency =
-        8000000; // 8mhz, by default divided by 3 from 24mhz HSI
+        8'000'000; // 8mhz, by default divided by 3 from 24mhz HSI
     inline static volatile u32 ticksPerUs = 8;
 };

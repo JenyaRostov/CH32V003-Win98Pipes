@@ -52,3 +52,17 @@ public:
 private:
     bool interruptsWereEnabled;
 };
+
+enum class InterruptSafetyPolicy { Disabled, InterruptGuard };
+
+template <InterruptSafetyPolicy Policy>
+static constexpr auto getInterruptGuard() {
+    class Empty {};
+    return []() {
+        if constexpr (Policy == InterruptSafetyPolicy::InterruptGuard) {
+            return GlobalInterruptGuard{};
+        } else {
+            return Empty{};
+        }
+    }();
+}

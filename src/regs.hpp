@@ -40,7 +40,7 @@
 
 #define DEFINE_ENUM_BACKING_CLASS(name) using EnumBackingType = name##Enums;
 
-#define DEFINE_ENUM_BACKED_BIT(name, pos, backingType, _sizeInBits, enumName)                   \
+#define DEFINE_ADDRESSLESS_ENUM_BACKED_BIT(name, pos, backingType, _sizeInBits, enumName)                   \
     struct name {                                                                               \
         using SentinelType = ParentType;                                                        \
         static constexpr u8 position = pos;                                                     \
@@ -48,6 +48,16 @@
         backingType value = {};                                                                 \
         constexpr name() = delete;                                                              \
         constexpr name(EnumBackingType::enumName val) : value(static_cast<backingType>(val)) {} \
+    };
+
+#define DEFINE_ENUM_BACKED_BIT(name, pos, backingType, _sizeInBits, enumName)                   \
+    struct name {                                                                               \
+        using SentinelType = ParentType;                                                        \
+        static constexpr u8 position = pos;                                                     \
+        static constexpr u8 sizeInBits = _sizeInBits;                                           \
+        backingType value = {};                                                                 \
+        constexpr name() = delete;                                                              \
+        constexpr name(enumName val) : value(static_cast<backingType>(val)) {} \
     };
 
 #define DEFINE_SELF(addr)                                                                  \
@@ -142,6 +152,7 @@ struct PB2_CLOCK_ENABLE {
     DEFINE_BIT(PAEnable, 2, u8, 1)
     DEFINE_BIT(PCEnable, 4, u8, 1)
     DEFINE_BIT(PDEnable, 5, u8, 1)
+    DEFINE_BIT(SPI1EN, 12, u8, 1)
     DEFINE_BIT(USART1Enabled, 14, u8, 1)
 };
 
@@ -162,6 +173,7 @@ struct PB2_CLOCK_RESET {
     DEFINE_METADATA_DIRECT_WRITE(PB2_CLOCK_RESET, 0x4002100C)
 
     DEFINE_BIT(AFIOReset, 0, u8, 1)
+    DEFINE_BIT(SPI1RST, 12, u8, 1)
     DEFINE_BIT(USART1Reset, 14, u8, 1)
 };
 
@@ -365,14 +377,14 @@ ADDRESSLESS_REGISTER(
         DEFINE_ENUM_BACKING_CLASS(DMA_CFGR)
         ADDRESSLESS_DEFINE_METADATA(DMA_CFGR)
         DEFINE_BIT(Enable, 0, u8, 1)
-        DEFINE_ENUM_BACKED_BIT(TCIE, 1, u8, 1, TCIE)
-        DEFINE_ENUM_BACKED_BIT(DataTransferDirection, 4, u8, 1, DataTransferDirection)
+        DEFINE_ADDRESSLESS_ENUM_BACKED_BIT(TCIE, 1, u8, 1, TCIE)
+        DEFINE_ADDRESSLESS_ENUM_BACKED_BIT(DataTransferDirection, 4, u8, 1, DataTransferDirection)
         DEFINE_BIT(CyclicModeEnabled, 5, u8, 1)
         DEFINE_BIT(PeripheralAddressIncrementEnabled, 6, u8, 1)
         DEFINE_BIT(MemoryAddressIncrementEnabled, 7, u8, 1)
-        DEFINE_ENUM_BACKED_BIT(PeripheralAddressWidth, 8, u8, 2, PeripheralAddressWidth)
-        DEFINE_ENUM_BACKED_BIT(MemoryAddressWidth, 10, u8, 2, MemoryAddressWidth)
-        DEFINE_ENUM_BACKED_BIT(ChannelPrioritySetting, 12, u8, 2, ChannelPriority)
+        DEFINE_ADDRESSLESS_ENUM_BACKED_BIT(PeripheralAddressWidth, 8, u8, 2, PeripheralAddressWidth)
+        DEFINE_ADDRESSLESS_ENUM_BACKED_BIT(MemoryAddressWidth, 10, u8, 2, MemoryAddressWidth)
+        DEFINE_ADDRESSLESS_ENUM_BACKED_BIT(ChannelPrioritySetting, 12, u8, 2, ChannelPriority)
     },
     (enum class DataTransferDirection : u8{FromPeripheral = 0, FromMemory = 1};
      enum class PeripheralAddressWidth : u8{Bits8 = 0b00, Bits16 = 0b01, Bits32 = 0b10};
@@ -413,4 +425,46 @@ struct DMA_INTFCR {
     SIZE(32)
     DEFINE_SELF(0x40020004)
     DEFINE_METADATA_DIRECT_WRITE(DMA_INTFCR, 0x40020004)
+};
+
+struct SPI_CTRL1 {
+    enum class BaudRate : u8 {
+        HLCKDIV2,
+        HLCKDIV4,
+        HLCKDIV8,
+        HLCKDIV16,
+        HLCKDIV32,
+        HLCKDIV64,
+        HLCKDIV128,
+        HLCKDIV256,
+    };
+    SIZE(16)
+    DEFINE_METADATA(SPI_CTRL1, 0x40013000)
+    DEFINE_BIT(MSTR, 2, u8, 1)
+    DEFINE_ENUM_BACKED_BIT(BR, 3, u8, 3, BaudRate)
+    DEFINE_BIT(SPE, 6, u8, 1)
+    DEFINE_BIT(SSI, 8, u8, 1)
+    DEFINE_BIT(SSM, 9, u8, 1)
+};
+
+struct SPI_CTRL2 {
+    SIZE(16)
+    DEFINE_METADATA(SPI_CTRL2, 0x40013004)
+    DEFINE_BIT(RXDMAEN, 0, u8, 1)
+    DEFINE_BIT(TXDMAEN, 1, u8, 1)
+    DEFINE_BIT(SSOE, 2, u8, 1)
+};
+
+struct SPI_DATAR {
+    SIZE(16)
+    DEFINE_SELF(0x4001300C)
+};
+
+struct SPI_STATR {
+    SIZE(16)
+    DEFINE_METADATA(SPI_STATR, 0x40013008)
+    DEFINE_BIT(RXNE, 0, u8, 1)
+    DEFINE_BIT(TXE, 1, u8, 1)
+    DEFINE_BIT(BSY, 7, u8, 1)
+    DEFINE_SNAPSHOTTABLE_SELF(SPI_STATR, 0x40013008)
 };

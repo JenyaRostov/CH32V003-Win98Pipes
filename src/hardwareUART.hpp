@@ -27,8 +27,7 @@ public:
                                          Pin::PD_5));
         Peripheral<USART1Peripheral>::enableClock<true>();
         Peripheral<USART1Peripheral>::reset();
-        using Ctrl1 = USART_CTLR1;
-        using Ctrl3 = USART_CTLR3;
+
         Ctrl1::setBitsRMW(Ctrl1::USARTEnable{true});
         Ctrl1::setBitsRMW(Ctrl1::ReceiverEnable{true}, Ctrl1::TransmitterEnable{true},
                           Ctrl1::TXEmptyInterruptEnable{true});
@@ -38,6 +37,7 @@ public:
 
         // TODO: Convert to FixedPointUnit class (Q24/8, etc)
         // usartdiv = clockFreq / BaudRate * 16
+        //TODO: Move BRR before USART enable?
         const u32 usartDivX16 = (clock + (BaudRate / 2)) / BaudRate;
 
         u32 intPart = usartDivX16 / 16;
@@ -83,6 +83,16 @@ public:
         }
     }
 
+    template <typename T>
+    static void send(T data) {
+        static_assert(std::is_trivially_copyable_v<T>, "T must be trivially copyable");
+        if constexpr (sizeof(T) == 1) {
+            sendByte(std::bit_cast<const u8>(data));
+        } else {
+            sendBytes<sizeof(T)>(reinterpret_cast<char*>(&data));
+        }
+    }
+
     [[NO_INLINE_ATTR]]
     static void sendString(const char* str) {
         while (*str) {
@@ -93,6 +103,7 @@ public:
 
     template <typename T>
     static T read() {
+        static_assert(std::is_trivially_copyable_v<T>, "T must be trivially copyable");
         if constexpr (sizeof(T) == 1) {
             const u8 byte = rxBuffer[rxReadCounter & (BufferSize - 1)];
             rxReadCounter = rxReadCounter + 1;
@@ -111,14 +122,6 @@ public:
         return true;
     }
 
-    template <typename T>
-    static void send(T data) {
-        if constexpr (sizeof(T) == 1) {
-            sendByte(std::bit_cast<const u8>(data));
-        } else {
-            sendBytes<sizeof(T)>(reinterpret_cast<char*>(&data));
-        }
-    }
     static void sleepForByteWindow() {
         constexpr u32 bitLength = (1000000 + (BaudRate / 2)) / BaudRate; // in microseconds
         Clock::sleepBusy(bitLength * 8);
@@ -174,6 +177,7 @@ public:
 
 private:
     using Ctrl1 = USART_CTLR1;
+    using Ctrl3 = USART_CTLR3;
     enum class InterruptFlag { TXEmpty = 1 << USART_STATR::TXE::position };
 
     static void startTXAndFlushByte() {
@@ -206,7 +210,7 @@ private:
     }
 
     inline static MonotonicRingBuffer<BufferSize, OverflowPolicy::DropNew,
-                                      ThreadSafetyPolicy::Disabled, ThreadSafetyPolicy::Disabled>
+                                      InterruptSafetyPolicy::Disabled, InterruptSafetyPolicy::Disabled>
         txBuffer;
     inline static volatile bool isTXIdle = true;
     inline static volatile u32 rxDMALoops;

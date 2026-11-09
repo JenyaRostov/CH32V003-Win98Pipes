@@ -1,6 +1,10 @@
 #pragma once
 #include "../../ch32fun/ch32fun/ch32fun.h"
+
+
+#include <chrono>
 #include <concepts>
+#include <ratio>
 #include <tuple>
 #include <type_traits>
 
@@ -12,6 +16,7 @@
 
 #define ALWAYS_INLINE_ATTR gnu::always_inline
 #define NO_INLINE_ATTR gnu::noinline
+
 
 struct Bit {
     using SentinelType = void;
@@ -37,6 +42,12 @@ struct BitProxy {
 static void compilerBarrier() {
     __asm volatile("" ::: "memory");
 }
+
+[[ALWAYS_INLINE_ATTR]]
+static void nop() {
+    __asm volatile ("nop");
+}
+
 
 using UReg_32_ptr = volatile u32*;
 using UReg_16_ptr = volatile u16*;
@@ -88,10 +99,14 @@ template <typename T>
 concept ImplicitlyConvertibleToU8 = std::convertible_to<T, u8>;
 
 template <typename T>
+concept OnlyNumbers = std::is_arithmetic_v<T> && !std::is_enum_v<T>;
+
+template <typename T>
 constexpr T getBitMask(const T sizeInBits) {
     return (1U << sizeInBits) - 1U;
 }
 
+//TODO: bitIf<false> result passed directly to setBits variant might do << 255. Need to do something about that!
 template <bool Guard>
 constexpr Bit bitIf(const Bit bit) {
     if constexpr (Guard) {
@@ -110,6 +125,7 @@ constexpr auto bitIf() {
     }
 }
 
+//Concats a pack of Bits into a tuple (to be later passed to setBits variants)
 template <auto... Bits>
     requires(IsValidBitStruct<decltype(Bits)> && ...)
 constexpr auto concatBits() {
@@ -134,18 +150,20 @@ constexpr auto concatBits() {
     constexpr size_t matchCount = [&]() {
         size_t count = 0;
         for (const auto& bit : packed) {
-            if (bit.position != 255)
+            if (bit.position != 255) {
                 count++;
+            }
         }
         return count;
     }();
 
-    auto indices = [&]() {
+    constexpr auto indices = [&]() {
         std::array<size_t, N> idxs{};
         size_t writeIdx = 0;
         for (size_t i = 0; i < N; ++i) {
-            if (packed[i].position != 255)
+            if (packed[i].position != 255) {
                 idxs[writeIdx++] = i;
+            }
         }
         return idxs;
     }();
@@ -180,6 +198,22 @@ concept IsBitTuple = IsTupleLike<T> && []() {
     constexpr size_t N = std::tuple_size_v<PureT>;
     return all_elements_satisfy<PureT>(std::make_index_sequence<N>{});
 }();
+
+
+template <typename Period = std::ratio<1>>
+struct StructuralDuration {
+    uint32_t ticks;
+
+    template <typename Rep>
+    constexpr StructuralDuration(const std::chrono::duration<Rep, Period> d) : ticks(d.count()) {}
+
+    template <typename Rep, typename SourcePeriod>
+    constexpr StructuralDuration(const std::chrono::duration<Rep, SourcePeriod> d) {
+        auto converted = std::chrono::duration_cast<std::chrono::duration<u32, Period>>(d);
+        ticks = converted.count();
+    }
+};
+
 
 // same_as<void, typename Args::SentinelType> acts as an escape hatch when we want to pass raw Bit{}
 // (for example when dealing with interrupt flags registers.)

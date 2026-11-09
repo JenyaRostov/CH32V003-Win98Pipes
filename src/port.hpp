@@ -12,7 +12,7 @@
 struct PinConfig {
     PinMode mode;
     PinCnf conf;
-    bool inputPullUp;
+    bool inputPullUpOrOutputState;
     u8 index;
 
     [[nodiscard]]
@@ -25,10 +25,13 @@ struct PinConfig {
         return (static_cast<u8>(mode) | (static_cast<u8>(conf) << 2u)) << (index * 4u);
     }
 
-    PinConfig(const PinMode mode, const PinCnf conf, const bool inputPullUp, Pin pin)
-        : mode(mode), conf(conf), inputPullUp(inputPullUp), index(static_cast<u8>(pin) & 0b11111) {}
-    PinConfig(const PinMode mode, const PinCnf conf, const bool inputPullUp, const u8 pin)
-        : mode(mode), conf(conf), inputPullUp(inputPullUp), index(pin) {}
+    bool isOutput() const {
+        return mode != PinMode::Input;
+    }
+    PinConfig(const PinMode mode, const PinCnf conf, const bool inputPullUpOrOutputState, Pin pin)
+        : mode(mode), conf(conf), inputPullUpOrOutputState(inputPullUpOrOutputState), index(static_cast<u8>(pin) & 0b11111) {}
+    PinConfig(const PinMode mode, const PinCnf conf, const bool inputPullUpOrOutputState, const u8 pin)
+        : mode(mode), conf(conf), inputPullUpOrOutputState(inputPullUpOrOutputState), index(pin) {}
 };
 
 template <typename T>
@@ -58,11 +61,11 @@ private:
             value = (value & ~mask) | values;
             *reinterpret_cast<UReg_32_ptr>(BaseAddr) = value;
 
-            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x0C, 32);
+            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x0C, 16);
             const auto inputPullUpMask =
                 ((1 << static_cast<PinConfig>(args).index) |
                  ...);
-            const auto inputPullUpValues = ((static_cast<PinConfig>(args).inputPullUp << static_cast<PinConfig>(args).index) |
+            const auto inputPullUpValues = ((((static_cast<PinConfig>(args).inputPullUpOrOutputState) << static_cast<PinConfig>(args).index) ) |
                  ...);
             *reg = (*reg & ~inputPullUpMask) | inputPullUpValues;
         }
@@ -71,21 +74,32 @@ private:
         // too many runtime arguments are required might update to something
         // else
         // Set pins to 1 atomically (BSHR)
-        template <ImplicitlyConvertibleToU8... Pins>
+        template <typename... Pins>
+            requires((OnlyNumbers<Pins> && ...) || (std::same_as<Pins, Pin> && ...))
         [[RELEASE_INLINE_ATTR]]
         void setPinsAtomic(const Pins... args) const {
-            //BSHR is 32 bit but set bits are lower 16 (and must be addressed only as 16 bit word)
-            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x10, 16);
-            *reg = ((1 << static_cast<u8>(args)) | ...);
+            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x10, 32);
+
+            if constexpr ((std::same_as<Pins, Pin> && ...)) {
+                *reg = ((1 << static_cast<u8>(Port::pinToIndex(args))) | ...);
+            } else {
+                *reg = ((1 << static_cast<u8>(args)) | ...);
+            }
         }
 
         // Reset pins to 0 atomically (BCR)
-        template <ImplicitlyConvertibleToU8... Pins>
+        template <typename... Pins>
+            requires((OnlyNumbers<Pins> && ...) || (std::same_as<Pins, Pin> && ...))
         [[RELEASE_INLINE_ATTR]]
         void resetPinsAtomic(const Pins... args) const {
             //same as above, but higher 16 bits of BSHR reg.
-            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x12, 16);
-            *reg = ((1 << static_cast<u8>(args)) | ...);
+            const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x14, 32);
+
+            if constexpr ((std::same_as<Pins, Pin> && ...)) {
+                *reg = ((1 << static_cast<u8>(Port::pinToIndex(args))) | ...);
+            } else {
+                *reg = ((1 << static_cast<u8>(args)) | ...);
+            }
         }
 
         template <Pin Pin>
