@@ -2,11 +2,16 @@
 IndentWidth: 4
 AlignEscapedNewlines: Left
 AccessModifierOffset: -4
-ColumnLimit: 100
+ColumnLimit: 140
 QualifierAlignment: Custom
 QualifierOrder: ['inline', 'static', 'constexpr', 'const', 'type']
 BreakTemplateDeclarations: Yes
 PointerAlignment: Left
+BinPackArguments: false
+BinPackParameters: false
+AlignAfterOpenBracket: BlockIndent
+AllowAllArgumentsOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
 
 StatementMacros:
   - SIZE
