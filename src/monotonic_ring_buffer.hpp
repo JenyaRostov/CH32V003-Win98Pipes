@@ -8,8 +8,11 @@
 #include <cstring>
 enum class OverflowPolicy { OverwriteOld, DropNew };
 
-template <u32 BufferSize, OverflowPolicy OverflowPolicy, InterruptSafetyPolicy WriteThreadSafetyPolicy,
-          InterruptSafetyPolicy ReadThreadSafetyPolicy>
+template <
+    u32 BufferSize,
+    OverflowPolicy OverflowPolicy,
+    InterruptSafetyPolicy WriteThreadSafetyPolicy,
+    InterruptSafetyPolicy ReadThreadSafetyPolicy>
 class MonotonicRingBuffer {
 public:
     static_assert(std::has_single_bit(BufferSize), "Size must be a power of 2");
@@ -40,7 +43,7 @@ public:
     template <size_t Size>
     bool write(const char* data) {
         static_assert(Size <= BufferSize, "Can not exceed buffer size!");
-        const auto guard = getInterruptGuard<WriteThreadSafetyPolicy>();
+        [[maybe_unused]] const auto guard = getInterruptGuard<WriteThreadSafetyPolicy>();
         const u32 write = writePtr.load(std::memory_order::relaxed);
         if constexpr (OverflowPolicy == OverflowPolicy::DropNew) {
             if (BufferSize - (write - readPtr.load(std::memory_order::relaxed)) < Size) {
@@ -61,7 +64,7 @@ public:
     template <typename T>
     T read() {
         assertTypeFits<T>();
-        const auto guard = getInterruptGuard<ReadThreadSafetyPolicy>();
+        [[maybe_unused]] const auto guard = getInterruptGuard<ReadThreadSafetyPolicy>();
         u32 read = readPtr.load(std::memory_order::relaxed);
         if constexpr (OverflowPolicy == OverflowPolicy::OverwriteOld) {
             // pointer can be behind
@@ -105,9 +108,8 @@ public:
         return writePtr.load(std::memory_order::relaxed) - read;
     }
 
-    bool isEmpty() const {
-        return readPtr.load(std::memory_order::relaxed) == writePtr.load(std::memory_order::relaxed);
-    }
+    bool isEmpty() const { return readPtr.load(std::memory_order::relaxed) == writePtr.load(std::memory_order::relaxed); }
+
 private:
     static constexpr u32 bufferIndex(const u32 ptr) {
         // TODO: to support non-power of 2 sizes manual pointer wrapping must be implemented

@@ -1,0 +1,56 @@
+﻿#pragma once
+#include "node_type.hpp"
+#include "utils.hpp"
+#include "vec.hpp"
+
+#include <array>
+template <u8 Width, u8 Height, u8 Depth>
+class OccupancyGrid {
+public:
+    void setNodeType(const u32 x, const u32 y, const u32 z, const NodeType nodeType) {
+        const u32 seqIndex = (x + Width * y + Width * Height * z) * nodeBitSize;
+        const u32 byteIndex = seqIndex >> 3;
+        const u32 bitIndex = seqIndex & 7;
+        u16 containingShort = grid[byteIndex] | (grid[byteIndex + 1] << 8);
+        containingShort &= ~(static_cast<u16>((1 << nodeBitSize) - 1) << bitIndex);
+        containingShort |= static_cast<u16>(nodeType) << bitIndex;
+        grid[byteIndex] = containingShort & 0xFF;
+        grid[byteIndex + 1] = containingShort >> 8;
+    }
+
+    void setNodeType(const IVec3<s8> pos, const NodeType nodeType) {
+        setNodeType(pos.x, pos.y, pos.z, nodeType);
+    }
+
+    NodeType getNodeType(const u32 x, const u32 y, const u32 z) const {
+        const u32 seqIndex = (x + Width * y + Width * Height * z) * nodeBitSize;
+        const u32 byteIndex = seqIndex >> 3;
+        const u32 bitIndex = seqIndex & 7;
+        const u16 containingShort = grid[byteIndex] | (grid[byteIndex + 1] << 8);
+        return static_cast<NodeType>((containingShort >> bitIndex) & ((1 << nodeBitSize) - 1));
+    }
+
+    bool isNodeEmpty(const u32 x, const u32 y, const u32 z) const {
+        return getNodeType(x, y, z) == NodeType::None;
+    }
+
+    bool isNodeEmpty(const IVec3<s8> pos) const {
+        return getNodeType(pos.x, pos.y, pos.z) == NodeType::None;
+    }
+
+    constexpr static u16 posToCoord(const u32 x, const u32 y, const u32 z){
+        return (x + Width * y + Width * Height * z);
+    }
+
+    constexpr static IVec3<u8> coordToPos(const u16 gridCoord){
+        //todo: lookup table?
+        return {
+            .x = static_cast<u8>(gridCoord % Width), .y = static_cast<u8>(gridCoord / Width % Height), .z = static_cast<u8>(gridCoord / (Width * Height))
+        };
+    }
+private:
+    constexpr static u8 nodeBitSize = 5;
+    constexpr static u32 totalBits = static_cast<u32>(Width) * Height * Depth * nodeBitSize;
+    constexpr static u32 gridByteSize = (totalBits + 7) / 8;
+    std::array<u8, gridByteSize + 2> grid{};
+};

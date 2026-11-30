@@ -110,11 +110,18 @@ struct CLOCK_CTRL {
 };
 
 struct RCC_CFGR0 {
+    enum class ADCPrescaler : u8 {
+        Div2 = 0b000'00,
+        Div4 = 0b010'00,
+        Div6 = 0b100'00,
+        Div8 = 0b110'00
+    };
     SIZE(32)
     DEFINE_METADATA(RCC_CFGR0, 0x40021004)
 
     DEFINE_BIT(SystemClockSRC, 0, u8, 2)
     DEFINE_BIT(HBPrescaler, 4, u8, 4)
+    DEFINE_ENUM_BACKED_BIT(ADCPRE, 11, u8, 5, ADCPrescaler)
 };
 
 struct FLASH_ACTLR {
@@ -152,6 +159,7 @@ struct PB2_CLOCK_ENABLE {
     DEFINE_BIT(PAEnable, 2, u8, 1)
     DEFINE_BIT(PCEnable, 4, u8, 1)
     DEFINE_BIT(PDEnable, 5, u8, 1)
+    DEFINE_BIT(ADC1EN, 9, u8, 1)
     DEFINE_BIT(SPI1EN, 12, u8, 1)
     DEFINE_BIT(USART1Enabled, 14, u8, 1)
 };
@@ -173,6 +181,7 @@ struct PB2_CLOCK_RESET {
     DEFINE_METADATA_DIRECT_WRITE(PB2_CLOCK_RESET, 0x4002100C)
 
     DEFINE_BIT(AFIOReset, 0, u8, 1)
+    DEFINE_BIT(ADC1RST, 9, u8, 1)
     DEFINE_BIT(SPI1RST, 12, u8, 1)
     DEFINE_BIT(USART1Reset, 14, u8, 1)
 };
@@ -467,4 +476,82 @@ struct SPI_STATR {
     DEFINE_BIT(TXE, 1, u8, 1)
     DEFINE_BIT(BSY, 7, u8, 1)
     DEFINE_SNAPSHOTTABLE_SELF(SPI_STATR, 0x40013008)
+};
+
+struct ADC1_CTLR2 {
+    SIZE(32)
+    enum class EXTSELVal : u8 {
+        TRGOTim1,
+        CC1Tim1,
+        CC2Tim1,
+        TRGOTim2,
+        CC1Tim2,
+        CC2Tim2,
+        PD3PC2Events,
+        SWSTART
+    };
+    DEFINE_METADATA(ADC1_CTLR2, 0x40012408)
+    DEFINE_BIT(ADON, 0, u8, 1)
+    DEFINE_BIT(CAL, 2, u8, 1)
+    DEFINE_BIT(RSTCAL, 3, u8, 1)
+    DEFINE_ENUM_BACKED_BIT(EXTSEL, 17, u8, 3, EXTSELVal)
+    DEFINE_BIT(EXTTRIG, 20, u8, 1)
+    DEFINE_BIT(SWSTART, 22, u8, 1)
+};
+
+struct ADC1_SAMPTR2 {
+    enum class SampleTime : u8 {
+        SampleTime3Cycles,
+        SampleTime9Cycles,
+        SampleTime15Cycles,
+        SampleTime30Cycles,
+        SampleTime43Cycles,
+        SampleTime57Cycles,
+        SampleTime73Cycles,
+        SampleTime241Cycles,
+    };
+    SIZE(32)
+    DEFINE_METADATA(ADC1_SAMPTR2, 0x40012410)
+    DEFINE_ENUM_BACKED_BIT(SMP0, 0, u8, 3, SampleTime)
+    DEFINE_ENUM_BACKED_BIT(SMP1, 3, u8, 3, SampleTime)
+    DEFINE_ENUM_BACKED_BIT(SMP2, 6, u8, 3, SampleTime)
+    DEFINE_ENUM_BACKED_BIT(SMP3, 9, u8, 3, SampleTime)
+    DEFINE_ENUM_BACKED_BIT(SMP4, 12, u8, 3, SampleTime)
+    DEFINE_ENUM_BACKED_BIT(SMP5, 15, u8, 3, SampleTime)
+    DEFINE_ENUM_BACKED_BIT(SMP6, 18, u8, 3, SampleTime)
+    DEFINE_ENUM_BACKED_BIT(SMP7, 21, u8, 3, SampleTime)
+    DEFINE_ENUM_BACKED_BIT(SMP8, 24, u8, 3, SampleTime)
+    DEFINE_ENUM_BACKED_BIT(SMP9, 27, u8, 3, SampleTime)
+};
+
+struct ADC1_RSQR1 {
+    SIZE(32)
+    DEFINE_METADATA(ADC1_RSQR1, 0x4001242C)
+    DEFINE_BIT(SQ13, 0, u8, 5)
+    DEFINE_BIT(SQ14, 5, u8, 5)
+    DEFINE_BIT(SQ15, 10, u8, 5)
+    DEFINE_BIT(SQ16, 15, u8, 5)
+    DEFINE_BIT(L, 20, u8, 4)
+};
+
+struct ADC1_RSQR3 {
+    SIZE(32)
+    DEFINE_METADATA(ADC1_RSQR3, 0x40012434)
+    DEFINE_BIT(SQ1, 0, u8, 5)
+    DEFINE_BIT(SQ2, 5, u8, 5)
+    DEFINE_BIT(SQ3, 10, u8, 5)
+    DEFINE_BIT(SQ4, 15, u8, 5)
+    DEFINE_BIT(SQ5, 20, u8, 5)
+    DEFINE_BIT(SQ6, 25, u8, 5)
+};
+
+struct ADC1_STATR {
+    SIZE(32)
+    DEFINE_METADATA(ADC1_STATR, 0x40012400)
+    DEFINE_BIT(EOC, 1, u8, 1)
+};
+
+struct ADC1_RDATAR {
+    SIZE(32)
+    DEFINE_SELF(0x4001244C)
 };

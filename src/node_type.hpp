@@ -1,0 +1,33 @@
+﻿#pragma once
+#include "utils.hpp"
+enum class NodeType : u8 {
+    None,
+    LeftToRight,
+    TopToBottom,
+    FrontToBack,
+    SphereJoint,
+    LeftJoinUp,
+    LeftJointBack,
+    LeftJointDown,
+    LeftJoinFront,
+    RightJoinUp,
+    RightJointBack,
+    RightJointFront,
+    RightJoinDown,
+    UpJointBack,
+    UpJointRight,
+    UpJointFront,
+    UpJointLeft,
+    DownJointBack,
+    DownJointRight,
+    DownJointFront,
+    DownJointLeft,
+    FrontJoinUp,
+    FrontJointRight,
+    FrontJointDown,
+    FrontJointLeft,
+    BackJointUp,
+    BackJointRight,
+    BackJointDown,
+    BackJointLeft
+};

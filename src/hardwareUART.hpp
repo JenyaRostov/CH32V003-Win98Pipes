@@ -10,10 +10,13 @@
 #include <cstdio>
 #include <cstring>
 
+template <typename T>
+concept CString = std::same_as<std::decay_t<T>, const char*> ||
+              std::same_as<std::decay_t<T>, char*>;
+
 template <Pin RXPin, Pin TXPin, u32 BufferSize, u32 BaudRate>
 class HardwareUART {
     using RXDMA = DMA<5>;
-
 public:
     [[RELEASE_INLINE_ATTR]]
     // unlike in SoftwareUART RXPin, TXPin are ignored and only kept for
@@ -64,6 +67,12 @@ public:
         Interrupts::enableInterrupt<PFIC_IENR::USART_ENABLE>(true);
     }
 
+    //interrupt-less version. should NEVER be used with the non-blocking one
+    static void sendByteBlocking(const u8 byte) {
+        while (!USART_STATR::getBit<USART_STATR::TXE>()){}
+        USART_DATAR::setValue(byte);
+    }
+
     static void sendByte(const u8 byte) {
         // critical section because this code is not reentrant (due to lack of atomics extension on
         // ch32v003)
@@ -101,6 +110,27 @@ public:
         }
     }
 
+    [[NO_INLINE_ATTR]]
+    static void sendStringBlocking(const char* str) {
+        while (*str) {
+            sendByteBlocking(*str);
+            str++;
+        }
+    }
+
+    template <CString... Strings>
+    [[NO_INLINE_ATTR]]
+    static void sendStringsBlocking(const Strings... strings) {
+        constexpr size_t size = sizeof...(Strings);
+        const std::array<const char*, size> arr{ static_cast<const char*>(strings)... };
+        for (const char* str : arr) {
+            while (*str) {
+                sendByteBlocking(*str);
+                ++str;
+            }
+        }
+    }
+
     template <typename T>
     static T read() {
         static_assert(std::is_trivially_copyable_v<T>, "T must be trivially copyable");
@@ -126,6 +156,7 @@ public:
         constexpr u32 bitLength = (1000000 + (BaudRate / 2)) / BaudRate; // in microseconds
         Clock::sleepBusy(bitLength * 8);
     }
+
     [[nodiscard]]
     static u32 bytesAvailableToRead() {
         const u32 numTransfers = DMA<5>::getNumOfDataTransfers();
@@ -139,7 +170,8 @@ public:
                 bytes += BufferSize;
                 return bytes;
             }
-            printf("Missed DMA rollover!\n"); // this shouldn't ever happen. tested at baud rate of
+            //TODO: Uncomment
+            //printf("Missed DMA rollover!\n"); // this shouldn't ever happen. tested at baud rate of
                                               // 460800
         }
         return bytes;
@@ -175,6 +207,9 @@ public:
         }
     }
 
+    static void waitForTC() {
+        while (!USART_STATR::getBit<USART_STATR::TC>()){}
+    }
 private:
     using Ctrl1 = USART_CTLR1;
     using Ctrl3 = USART_CTLR3;

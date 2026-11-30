@@ -7,3 +7,4 @@
 *.hex
 *.elf
 *.lst
+**/cmake-build-*/

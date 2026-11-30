@@ -1,12 +1,20 @@
 
+#include "random.hpp"
 extern "C" {
 #include "ch32fun.h"
 }
 #include "clock.hpp"
 #include "hardwareUART.hpp"
+
 #include "interrupts.hpp"
+#include "peripheral_config.hpp"
 #include "softwareUART.hpp"
+#include "software_spi.hpp"
+#include "st7735s.hpp"
 #include "utils.hpp"
+#include "screensaver_config.hpp"
+#include "interrupts.cpp"
+
 #include <limits>
 #include <stdio.h>
 
@@ -16,148 +24,66 @@ extern "C" {
 #define PIN_BOB PD6
 #define PIN_KEVIN PC0
 
-using UART = SoftwareUART<Pin::PD_6, Pin::PD_5, 64, 9600>;
 
-static inline bool enabled = true;
-static inline bool enabled2 = true;
-extern "C" {
-void TIM2_IRQHandler();
-void __attribute__((interrupt)) TIM2_IRQHandler() {
-    UART::onTimerInterrupt();
-    // TIM2_INTFR::setBitsDirect(TIM2_INTFR::UIF{0});
-    //  TODO: ^ RETURN THAT
-    /*using Timer2 = Clock::Timer2;
-    auto flag = Timer2::getInterruptFlag();
-    if (flag.checkAndClear<Timer2::InterruptFlag::CC1IF>() &&
-        Timer2::isCompareChannelEnabled<Timer2::ChannelFlag::CC1>()) {
-        enabled = !enabled;
-        if (enabled) {
-            Port::PC.setPinsAtomic(3);
-        } else {
-            Port::PC.resetPinsAtomic(3);
-        }
-        // printf("%d\n", TIM2_CNT::value());
+void enableADCPC4() {
+    Port::PC.setPinsConfig(PinConfig(PinMode::Input, PinCnf::AnalogInput, false, Pin::PC_4));
+
+    RCC_CFGR0::setBitsRMW(RCC_CFGR0::ADCPRE{RCC_CFGR0::ADCPrescaler::Div8});
+    Peripheral<ADC1Peripheral>::enableClock<true>();
+    Peripheral<ADC1Peripheral>::reset();
+    ADC1_CTLR2::setBitsRMW(ADC1_CTLR2::ADON{1});
+    ADC1_CTLR2::setBitsRMW(ADC1_CTLR2::RSTCAL{1});
+    while (ADC1_CTLR2::getBit<ADC1_CTLR2::RSTCAL>()){}
+    ADC1_CTLR2::setBitsRMW(ADC1_CTLR2::CAL{1});
+    while (ADC1_CTLR2::getBit<ADC1_CTLR2::CAL>()){}
+
+    ADC1_SAMPTR2::setBitsRMW(ADC1_SAMPTR2::SMP2{ADC1_SAMPTR2::SampleTime::SampleTime241Cycles});
+    ADC1_RSQR1::setBitsRMW(ADC1_RSQR1::L{0});
+    ADC1_RSQR3::setBitsRMW(ADC1_RSQR3::SQ1{2});
+    ADC1_CTLR2::setBitsRMW(ADC1_CTLR2::EXTTRIG{1},
+        ADC1_CTLR2::EXTSEL{ADC1_CTLR2::EXTSELVal::SWSTART});
+}
+void setRandomSeedFromADC() {
+    const auto readADC = [&]() {
+        ADC1_CTLR2::setBitsRMW(ADC1_CTLR2::SWSTART{1});
+        while (!(ADC1_STATR::getBit<ADC1_STATR::EOC>())){}
+
+        return static_cast<uint16_t>(ADC1_RDATAR::value());
+    };
+
+    u32 seed = 0;
+    for (int i = 0; i < 32; i++) {
+        seed = (seed ^ (readADC() & 0b111u)) + Random::next();
     }
-    if (flag.checkAndClear<Timer2::InterruptFlag::CC2IF>() &&
-        Timer2::isCompareChannelEnabled<Timer2::ChannelFlag::CC2>()) {
-        enabled2 = !enabled2;
-        if (enabled2) {
-            Port::PC.setPinsAtomic(4);
-        } else {
-            Port::PC.resetPinsAtomic(4);
-        }
-    }*/
+    Random::setSeed(seed);
 }
-
-void EXTI7_0_IRQHandler();
-void __attribute__((interrupt)) EXTI7_0_IRQHandler() {
-    UART::onEXTIInterrupt();
-
-    //Port::PC.enableExternalPinInterrupt<Pin::PC_4, false, Port::ExternalInterruptTrigger::Falling>();
-
-}
-}
-
-static inline std::array<u32, 128> numbersHistory;
-static inline std::array<u32, 128> numbersHistory2;
-static inline size_t numbersHistoryIndex = 0;
-static inline size_t numbersHistory2Index = 0;
-static inline u32 sleepCount{0};
-static inline bool started{false};
-[[noreturn]]
-static void UARTCalculatorRoutine() {
-    printf("Starting calc \n");
-    //busy wait here since we don't have other "work" to do
-    while (true) {
-        while (UART::bytesAvailableToRead() < 8) {
-            UART::sleepForByteWindow();
-            sleepCount++;
-            if (sleepCount >= 1000 && started) {
-                __disable_irq();
-                printf("Last numbers: \n");
-                for (int i = 0; i < numbersHistory.size(); i += 2) {
-                    if (i + 1 >= numbersHistory.size()) {
-                        break;
-                    }
-                    printf("%u[%x] %u[%x] %u\n", numbersHistory[i], numbersHistory[i], numbersHistory[i+1], numbersHistory[i+1], numbersHistory2[i >> 1]);
-                }
-                /*printf("Last bits: \n");
-                for (int i = 0; i < 512 / 32; i++) {
-                    printf("0b");
-                    for (int j = 0; j < 32; j++) {
-                        printf("%u", UART::rxBitHistory[j + i * 32]);
-                    }
-                    printf("\n");
-                }*/
-                NVIC_SystemReset();
-            }
-        }
-        started = true;
-        sleepCount = 0;
-        //UART::sendString("Received two numbers\n\r");
-        const u32 first = UART::read<u32>();
-        const u32 second = UART::read<u32>();
-        if (first == 0xFFFFFFFF || second == 0xFFFFFFFF) {
-
-        }
-        numbersHistory[numbersHistoryIndex++ & 127] = first;
-        numbersHistory[numbersHistoryIndex++ & 127] = second;
-        numbersHistory2[(numbersHistory2Index++ & 127)] = first + second;
-        //char buffer[32];
-        //mini_snprintf(buffer, sizeof(buffer), "%u\n\r", first + second);
-        //UART::send(first + second);
-        //printf("%u\n", UART::bytesAvailableToRead());
-        UART::send(first + second);
-        //UART::send(second);
-        //UART::sendByte(0);
-        //UART::send(static_cast<u32>(5));
-        //printf("%u %u\n", first, second);
+extern "C" [[noreturn, gnu::used]] void __assert_func(const char* file, int line, const char* func, const char* expr) {
+    __disable_irq();
+    Peripheral<DMAPeripheral>::enableClock<false>();
+    char lineStr[12];
+    mini_snprintf(lineStr, sizeof(lineStr), "%d", line);
+    UART::sendStringsBlocking("ASSERTION FAILED: ", expr, " (", file, ":", lineStr, " in ", func, ")\r\n");
+    UART::waitForTC();
+    while (1) {
+        asm volatile("ebreak");
     }
 }
+
 int main() {
+
     // SetupDebugPrintf
     *DMDATA1 = 0x00;
     *DMDATA0 = 0x80;
-    /* 	SystemInit();
 
-            funGpioInitAll(); // Enable GPIOs
-
-            funPinMode( PIN_1,     GPIO_Speed_10MHz | GPIO_CNF_OUT_PP ); // Set
-       PIN_1 to output funPinMode( PIN_K,     GPIO_Speed_10MHz | GPIO_CNF_OUT_PP
-       ); // Set PIN_K to output funPinMode( PIN_BOB,   GPIO_Speed_10MHz |
-       GPIO_CNF_OUT_PP ); // Set PIN_BOB to output funPinMode( PIN_KEVIN,
-       GPIO_Speed_10MHz | GPIO_CNF_OUT_PP ); // Set PIN_KEVIN to output
-
-            while(1)
-            {
-                    funDigitalWrite( PIN_1,     FUN_HIGH ); // Turn on PIN_1
-                    funDigitalWrite( PIN_K,     FUN_HIGH ); // Turn on PIN_K
-                    funDigitalWrite( PIN_BOB,   FUN_HIGH ); // Turn on PIN_BOB
-                    funDigitalWrite( PIN_KEVIN, FUN_HIGH ); // Turn on PIN_KEVIN
-                    Delay_Ms( 250 );
-                    funDigitalWrite( PIN_1,     FUN_LOW );  // Turn off PIN_1
-                    funDigitalWrite( PIN_K,     FUN_LOW );  // Turn off PIN_K
-                    funDigitalWrite( PIN_BOB,   FUN_LOW );  // Turn off PIN_BOB
-                    funDigitalWrite( PIN_KEVIN, FUN_LOW );  // Turn off
-       PIN_KEVIN Delay_Ms( 250 );
-            } */
     Clock::setupHighSpeed();
     Port::enableGPIO();
     Port::enableAFIO<true>();
     Interrupts::enableEXTI<true>();
+    Peripheral<DMAPeripheral>::enableClock<true>();
 
-    Port::PC.setPinsConfig(
-        PinConfig(PinMode::Output30MHz, PinCnf::UniversalPushPullOutput, false, 0));
-
-    int counter = 0;
     Clock::enableSystickCounter(true, false);
-    UART::setup();
-    Port::PC.setPinsConfig(
-        PinConfig(PinMode::Output10MHz, PinCnf::UniversalPushPullOutput, false, 3));
-    Port::PC.setPinsConfig(
-       PinConfig(PinMode::Output30MHz, PinCnf::UniversalPushPullOutput, false, 4));
+    //UART::setup();
 
-    Port::PC.setPinsAtomic(4);
 
     // UART::sendByte(0);
 
@@ -165,19 +91,25 @@ int main() {
     // printf("Hello world!");
 
 
-    // TODO: TEST BLOCK
+    SPI::setup();
 
-    //UART::sendString("Enabled \n\r");
-    UARTCalculatorRoutine();
-    //TODO: TEST BLOCK ^
-    while (1) {
+    Port::PC.setPinsConfig(
+        PinConfig(PinMode::Output2Mhz, PinCnf::UniversalPushPullOutput, false, Pin::PC_2),
+        PinConfig(PinMode::Output30MHz, PinCnf::UniversalPushPullOutput, false, Pin::PC_7));
 
-        //UART::sendString("Hello world!\n\r");
+    ST7735::setup();
+
+    //TODO: ALlow the user to define RST pin that will listen to a button press for example and reset everything. also reset everything
+    // once all the pipes are terminated.
+    using Pipes = ScreensaverT;
+    Pipes::setPipeCoords(0, 0,0,0);
+    //drawColors();
+    //TODO: PC7 is A0 (data select, HIGH if data, LOW if command)
+    //TODO: PC2 is RST
+    while (true) {
+        //printf("Test %u\n", USART_STATR::getBit<USART_STATR::IDLE>());
         Clock::sleepBusyMs(500);
-        printf("Bytes available %d\n", UART::bytesAvailableToRead());
-        //UART::sendString("Hello world!");
-        __asm__ volatile("nop"); // Forces GCC to keep the loop intact
-        if (TIM2_CNT::value() > 498) {
-        }
+        //UART::sendString("Hello world!\n\r");
     }
+
 }

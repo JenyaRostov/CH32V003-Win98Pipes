@@ -6,19 +6,36 @@ TARGET_EXT:=cpp
 BUILD_DIR := build
 
 TARGET_MCU?=CH32V003
-ADDITIONAL_C_FILES += src/interrupts.cpp
+ADDITIONAL_C_FILES += ch32fun.o
+ADDITIONAL_C_FILES += pipes_tile_data.o
 
 ALL_CPP_SRCS := src/main.cpp $(ADDITIONAL_C_FILES)
 ASM_FILES    := $(ALL_CPP_SRCS:.cpp=.s)
-
+SYSTEM_C :=
+LDFLAGS += -Wl,--no-check-sections #TODO REMOVE
+LDFLAGS += -Wl,--noinhibit-exec #Makes it so .elf is generated even with errors
+LDFLAGS += -Wl,--cref #TODO REMOVE
 include ../ch32fun/ch32fun/ch32fun.mk
 V := $(shell riscv64-unknown-elf-gcc -dumpversion)
 
-CFLAGS += -Wall -Wextra -Wno-unused-parameter -DCPLUSPLUS -fno-exceptions -fno-rtti -std=c++20 -O1 -fconcepts-diagnostics-depth=3
+#CFLAGS := $(filter-out -flto,$(CFLAGS)) #TODO: REMOVE
+
+CFLAGS += -Wall -Wextra -Wno-unused-parameter -DCPLUSPLUS -fno-exceptions -fno-rtti -std=c++20 -O1 -fconcepts-diagnostics-depth=1
 CFLAGS += -isystem /usr/include/newlib/c++/$(V)/riscv64-unknown-elf/rv32e/ilp32e \
           -isystem /usr/include/newlib/c++/$(V)/riscv64-unknown-elf \
           -isystem /usr/include/newlib/c++/$(V)
+#CFLAGS += -ftime-report
+CFLAGS += -fopt-info-inline-optimized #TODO REMOVE
+CFLAGS += -includesrc/pch.hpp
 
+PCH_HDR = src/pch.hpp
+PCH_GCH = src/pch.hpp.gch
+
+build all : $(PCH_GCH)
+$(PCH_GCH): $(PCH_HDR)
+	riscv64-unknown-elf-gcc $(CFLAGS) -x c++-header $< -o $@
+
+#riscv64-unknown-elf-gcc -march=rv32ec -mabi=ilp32e -std=c++20 -x c++-header $< -o $@
 
 HEADERS := $(shell find src -name "*.hpp")
 
@@ -28,6 +45,8 @@ $(CHECK_DIR):
 	@mkdir -p $(CHECK_DIR)
 flash : cv_flash
 clean : cv_clean
+
+build all : ch32fun.o
 
 view_macros:
 	@mkdir -p $(BUILD_DIR)
@@ -71,3 +90,7 @@ check-headers:
 	   rm -f "$$out"; \
 	   exit "$$rc" \
 	' sh {};
+
+generate_pipe_tiles: CFLAGS := $(filter-out -flto -includesrc/pch.hpp,$(CFLAGS))
+generate_pipe_tiles:
+	$(PREFIX)-gcc -c -o pipes_tile_data.o src/pipes_tile_data.cpp $(CFLAGS)

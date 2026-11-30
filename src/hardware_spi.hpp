@@ -10,6 +10,7 @@
 // TODO: Remapping support?
 // TODO: Mode
 // TODO: All the other things?
+//TODO: u16 mode?
 template <
     SPI_CTRL1::BaudRate BaudRate,
     StructuralDuration<std::micro> ChipSelectSetupTime,

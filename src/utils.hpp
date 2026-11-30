@@ -16,8 +16,9 @@
 
 #define ALWAYS_INLINE_ATTR gnu::always_inline
 #define NO_INLINE_ATTR gnu::noinline
-
-
+using i8 = s8;
+using i32 = s32;
+using i64 = s64;
 struct Bit {
     using SentinelType = void;
     static constexpr u8 sizeInBits = 1;
@@ -39,15 +40,29 @@ struct BitProxy {
         : sizeInBits(size), position(pos), value(val) {}
 };
 [[ALWAYS_INLINE_ATTR]]
-static void compilerBarrier() {
+static inline void compilerBarrier() {
     __asm volatile("" ::: "memory");
 }
 
 [[ALWAYS_INLINE_ATTR]]
-static void nop() {
+static inline void nop() {
     __asm volatile ("nop");
 }
 
+constexpr static u32 fastISqrt(u32 n) {
+    u32 root = 0, bit = 1UL << 30;
+    while (bit > n) bit >>= 2;
+    while (bit != 0) {
+        if (n >= root + bit) {
+            n -= root + bit;
+            root = (root >> 1) + bit;
+        } else {
+            root >>= 1;
+        }
+        bit >>= 2;
+    }
+    return root;
+}
 
 using UReg_32_ptr = volatile u32*;
 using UReg_16_ptr = volatile u16*;

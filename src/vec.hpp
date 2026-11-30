@@ -1,0 +1,473 @@
+﻿#pragma once
+#include "fixed_point.hpp"
+#include <cmath>
+template <u8 FPSize>
+struct Vec2;
+template <u8 FPSize>
+struct Vec3 {
+    using FP = FixedPoint<FPSize>;
+    FP x, y, z;
+
+    constexpr static Vec3 fromInts(int x, int y, int z) {
+        return Vec3{FP::fromInt(x), FP::fromInt(y), FP::fromInt(z)};
+    }
+
+    constexpr static Vec3 fromFloats(float x, float y, float z) {
+        return Vec3{FP::fromFloat(x), FP::fromFloat(y), FP::fromFloat(z)};
+    }
+
+    constexpr static Vec3 fromFPs(FP x, FP y, FP z) {
+        return Vec3{.x = x, .y = y, .z = z};
+    }
+
+    constexpr static Vec3 fromVec2(const Vec2<FPSize> vec2) {
+        return Vec3{.x = vec2.x, .y = vec2.y, .z = FP::fromInt(0)};
+    }
+
+    constexpr static Vec3 fromVec2(const Vec2<FPSize> vec2, const FP z) {
+        return Vec3{.x = vec2.x, .y = vec2.y, .z = z};
+    }
+
+    constexpr static Vec3 fromVec2(const Vec2<FPSize> vec2, const float z) {
+        return Vec3{.x = vec2.x, .y = vec2.y, .z = FP::fromFloat(z)};
+    }
+
+    constexpr static Vec3 fromVec2(const Vec2<FPSize> vec2, const s32 z) {
+        return Vec3{.x = vec2.x, .y = vec2.y, .z = FP::fromInt(z)};
+    }
+
+
+    constexpr Vec3 operator+(const Vec3 other) const {
+        return {.x = x + other.x, .y = y + other.y, .z = z + other.z};
+    }
+
+    constexpr Vec3 operator-(const Vec3 other) const {
+        return {.x = x - other.x, .y = y - other.y, .z = z - other.z};
+    }
+
+    constexpr Vec3 operator-() const {
+        return {.x = -x, .y = -y, .z = -z};
+    }
+
+
+    constexpr Vec3 operator*(const FP other) const {
+        return {.x = x * other, .y = y * other, .z = z * other};
+    }
+
+    //TODO: optimize this into FP bitshift
+    constexpr Vec3 operator/(const Vec3 other) const {
+        return {.x = x / other.x, .y = y / other.y, .z = z / other.z};
+    }
+
+    //TODO: optimize this into FP bitshift
+    constexpr Vec3 operator/(const FP other) const {
+        return {.x = x / other, .y = y / other, .z = z / other};
+    }
+
+    //TODO: optimize this into FP bitshift
+    constexpr Vec3 operator/(const s32 other) const {
+        const FP fp = FP::fromInt(other);
+        return {.x = x / fp, .y = y / fp, .z = z / fp};
+    }
+
+    constexpr void operator+=(const Vec3 other) {
+        x += other.x;
+        y += other.y;
+        z += other.z;
+    }
+
+    constexpr void operator-=(const Vec3 other) {
+        x -= other.x;
+        y -= other.y;
+        z -= other.z;
+    }
+
+    [[gnu::noinline]] constexpr FP dot(const Vec3& other) const {
+        return x * other.x + y * other.y + z * other.z;
+    }
+
+    [[gnu::noinline]] constexpr Vec3 cross(const Vec3& other) const {
+        return {
+            .x = y * other.z - z * other.y,
+            .y = z * other.x - x * other.z,
+            .z = x * other.y - y * other.x
+        };
+    }
+
+    constexpr Vec3 abs() const {
+        return {.x = x.abs(), .y = y.abs(), .z = z.abs()};
+    }
+
+    constexpr FP lengthSquared() const {
+        return x * x + y * y + z * z;
+    }
+
+    [[gnu::noinline]] constexpr Vec3 normalize() const {
+        constexpr int Frac = FPSize;
+        static_assert(Frac <= 16, "FracPart > 16 overflows u32 during normalization");
+
+        const s32 xRaw = x.raw();
+        const s32 yRaw = y.raw();
+        const s32 zRaw = z.raw();
+
+        // Safe 32-bit unsigned abs (avoids INT32_MIN UB without i64)
+        u32 ax = xRaw < 0 ? 0u - static_cast<u32>(xRaw) : static_cast<u32>(xRaw);
+        u32 ay = yRaw < 0 ? 0u - static_cast<u32>(yRaw) : static_cast<u32>(yRaw);
+        u32 az = zRaw < 0 ? 0u - static_cast<u32>(zRaw) : static_cast<u32>(zRaw);
+
+        const u32 maxBits = ax | ay | az;
+        if (maxBits == 0) {
+            return {.x = FP(0), .y = FP(0), .z = FP(0)};
+        }
+
+        const int shift = __builtin_clz(maxBits) - 17;
+        if (shift > 0) {
+            ax <<= shift;
+            ay <<= shift;
+            az <<= shift;
+        } else if (shift < 0) {
+            ax >>= -shift;
+            ay >>= -shift;
+            az >>= -shift;
+        }
+
+        const u32 lenSq = (ax * ax) + (ay * ay) + (az * az);
+        const u32 len = fastISqrt(lenSq);
+
+        const s32 xNorm = static_cast<s32>((ax << Frac) / len);
+        const s32 yNorm = static_cast<s32>((ay << Frac) / len);
+        const s32 zNorm = static_cast<s32>((az << Frac) / len);
+
+        return {
+            .x = FP(xRaw < 0 ? -xNorm : xNorm),
+            .y = FP(yRaw < 0 ? -yNorm : yNorm),
+            .z = FP(zRaw < 0 ? -zNorm : zNorm)
+        };
+    }
+    constexpr FP length() const {
+        return lengthSquared().sqrt();
+    }
+
+    constexpr bool isZero() const {
+        return x == 0 && y == 0 && z == 0;
+    }
+};
+
+template <typename Storage>
+struct IVec3 {
+    Storage x, y, z;
+
+    static constexpr  IVec3 fromInts(Storage x, Storage y, Storage z) {
+        return IVec3{x, y, z};
+    }
+
+    IVec3 operator+(const IVec3 other) const {
+        return {.x = x + other.x, .y = y + other.y, .z = z + other.z};
+    }
+
+    void operator+=(const IVec3 other) {
+        x += other.x;
+        y += other.y;
+        z += other.z;
+    }
+
+    IVec3 operator-(const IVec3 other) const {
+        return {.x = x - other.x, .y = y - other.y, .z = z - other.z};
+    }
+
+    IVec3 operator-() const {
+        return {.x = -x, .y = -y, .z = -z};
+    }
+
+    IVec3 operator*(const Storage other) const {
+        return {.x = x * other, .y = y * other, .z = z * other};
+    }
+
+    IVec3 operator/(const IVec3 other) const {
+        return {.x = x / other.x, .y = y / other.y, .z = z / other.z};
+    }
+
+    IVec3 operator/(const Storage other) const {
+        return {.x = x / other, .y = y / other, .z = z / other};
+    }
+
+    constexpr auto operator<=>(const IVec3& other) const = default;
+
+    Storage dot(const IVec3& other) const {
+        return x * other.x + y * other.y + z * other.z;
+    }
+
+    IVec3 cross(const IVec3& other) const {
+        return {
+            .x = y * other.z - z * other.y,
+            .y = z * other.x - x * other.z,
+            .z = x * other.y - y * other.x
+        };
+    }
+
+    IVec3 abs() const {
+        return {.x = std::abs(x), .y = std::abs(y), .z = std::abs(z)};
+    }
+
+    Storage lengthSquared() const {
+        return x * x + y * y + z * z;
+    }
+
+    [[gnu::noinline]] IVec3 normalize() const {
+        s32 xRaw = x.raw();
+        s32 yRaw = y.raw();
+        s32 zRaw = z.raw();
+
+        const u32 ax = std::abs(xRaw);
+        const u32 ay = std::abs(yRaw);
+        const u32 az = std::abs(zRaw);
+
+        const u32 maxBits = ax | ay | az;
+        if (maxBits == 0) {
+            return {.x = 0, .y = 0, .z = 0};
+        }
+
+        int shift = __builtin_clz(maxBits) - 17;
+        if (shift > 0) {
+            xRaw <<= shift;
+            yRaw <<= shift;
+            zRaw <<= shift;
+        } else if (shift < 0) {
+            xRaw >>= -shift;
+            yRaw >>= -shift;
+            zRaw >>= -shift;
+        }
+
+        const u32 lenSq = static_cast<u32>(xRaw * xRaw) +
+                 static_cast<u32>(yRaw * yRaw) +
+                 static_cast<u32>(zRaw * zRaw);
+        const u32 len = fastISqrt(lenSq);
+        const s32 ilen = static_cast<s32>(len);
+        const s32 xNorm = (xRaw << 12) / ilen;
+        const s32 yNorm = (yRaw << 12) / ilen;
+        const s32 zNorm = (zRaw << 12) / ilen;
+
+        return {.x = xNorm, .y = yNorm, .z = zNorm};
+    }
+
+    Storage length() const {
+        return fastISqrt(lengthSquared());
+    }
+
+    bool isZero() const {
+        return x == 0 && y == 0 && z == 0;
+    }
+
+    constexpr static IVec3 unitX() { return {.x = 1, .y = 0, .z = 0}; }
+    constexpr static IVec3 unitY() { return {.x = 0, .y = 1, .z = 0}; }
+    constexpr static IVec3 unitZ() { return {.x = 0, .y = 0, .z = 1}; }
+    constexpr static IVec3 zero() { return {.x = 0, .y = 0, .z = 0}; }
+};
+
+template <u8 FPSize>
+struct Vec2 {
+    using FP = FixedPoint<FPSize>;
+    FP x, y;
+
+    static Vec2 fromInts(int x, int y) {
+        return Vec2{FP::fromInt(x), FP::fromInt(y)};
+    }
+
+    constexpr static Vec2 fromFPs(FP x, FP y) {
+        return Vec2{.x = x, .y = y};
+    }
+
+    constexpr Vec2 operator+(const Vec2 other) const {
+        return {.x = x + other.x, .y = y + other.y};
+    }
+
+    constexpr Vec2 operator-(const Vec2 other) const {
+        return {.x = x - other.x, .y = y - other.y};
+    }
+
+    constexpr Vec2 operator-() const {
+        return {.x = -x, .y = -y};
+    }
+
+    constexpr Vec2 operator*(const FP other) const {
+        return {.x = x * other, .y = y * other};
+    }
+
+    //TODO: optimize this into FP bitshift
+    Vec2 operator/(const Vec2 other) const {
+        return {.x = x / other.x, .y = y / other.y};
+    }
+
+    //TODO: optimize this into FP bitshift
+    Vec2 operator/(const FP other) const {
+        return {.x = x / other, .y = y / other};
+    }
+
+    //TODO: optimize this into FP bitshift
+    Vec2 operator/(const s32 other) const {
+        const FP fp = FP::fromInt(other);
+        return {.x = x / fp, .y = y / fp};
+    }
+
+    FP dot(const Vec2& other) const {
+        return x * other.x + y * other.y;
+    }
+
+    Vec2 abs() const {
+        return {.x = x.abs(), .y = y.abs()};
+    }
+
+    FP cross(const Vec2& other) const {
+        return x * other.y - y * other.x;
+    }
+
+    FP lengthSquared() const {
+        return x * x + y * y;
+    }
+
+    u32 lengthSquaredInt() const {
+        const u32 xI = static_cast<u32>(static_cast<s32>(x));
+        const u32 yI = static_cast<u32>(static_cast<s32>(y));
+        return xI * xI + yI * yI;
+    }
+
+    [[gnu::noinline]] constexpr Vec2 normalize() const {
+        constexpr int Frac = FPSize;
+        static_assert(Frac <= 16, "FracPart > 16 overflows u32 during normalization");
+
+        const s32 xRaw = x.raw();
+        const s32 yRaw = y.raw();
+
+        u32 ax = xRaw < 0 ? 0u - static_cast<u32>(xRaw) : static_cast<u32>(xRaw);
+        u32 ay = yRaw < 0 ? 0u - static_cast<u32>(yRaw) : static_cast<u32>(yRaw);
+
+        const u32 maxBits = ax | ay;
+        if (maxBits == 0) {
+            return {.x = FP(0), .y = FP(0)};
+        }
+
+        const int shift = __builtin_clz(maxBits) - 17;
+        if (shift > 0) {
+            ax <<= shift;
+            ay <<= shift;
+        } else if (shift < 0) {
+            ax >>= -shift;
+            ay >>= -shift;
+        }
+
+        const u32 lenSq = (ax * ax) + (ay * ay);
+        const u32 len = fastISqrt(lenSq);
+
+        const s32 xNorm = static_cast<s32>((ax << Frac) / len);
+        const s32 yNorm = static_cast<s32>((ay << Frac) / len);
+
+        return {
+            .x = FP(xRaw < 0 ? -xNorm : xNorm),
+            .y = FP(yRaw < 0 ? -yNorm : yNorm),
+        };
+    }
+    FP length() const {
+        return lengthSquared().sqrt();
+    }
+
+    u32 lengthInt() const {
+        return fastISqrt(lengthSquaredInt());
+    }
+};
+
+
+template <typename Storage>
+struct IVec2 {
+    Storage x, y;
+
+    static constexpr  IVec2 fromInts(Storage x, Storage y) {
+        return IVec2{.x = x, .y = y};
+    }
+
+    IVec2 operator+(const IVec2 other) const {
+        return {.x = x + other.x, .y = y + other.y};
+    }
+
+    void operator+=(const IVec2 other) {
+        x += other.x;
+        y += other.y;
+    }
+
+    IVec2 operator-(const IVec2 other) const {
+        return {.x = x - other.x, .y = y - other.y};
+    }
+
+    IVec2 operator-() const {
+        return {.x = -x, .y = -y};
+    }
+
+    IVec2 operator*(const Storage other) const {
+        return {.x = x * other, .y = y * other};
+    }
+
+    IVec2 operator/(const IVec2 other) const {
+        return {.x = x / other.x, .y = y / other.y};
+    }
+
+    IVec2 operator/(const Storage other) const {
+        return {.x = x / other, .y = y / other};
+    }
+
+    constexpr auto operator<=>(const IVec2& other) const = default;
+
+    Storage dot(const IVec2& other) const {
+        return x * other.x + y * other.y;
+    }
+
+    Storage cross(const IVec2& other) const {
+        return x * other.y - y * other.x;
+    }
+
+    IVec2 abs() const {
+        return {.x = std::abs(x), .y = std::abs(y)};
+    }
+
+    Storage lengthSquared() const {
+        return x * x + y * y;
+    }
+
+    [[gnu::noinline]] IVec2 normalize() const {
+        s32 xRaw = x.raw();
+        s32 yRaw = y.raw();
+
+        const u32 ax = std::abs(xRaw);
+        const u32 ay = std::abs(yRaw);
+
+        const u32 maxBits = ax | ay;
+
+        if (maxBits == 0) {
+            return {.x = 0, .y = 0};
+        }
+
+        int shift = __builtin_clz(maxBits) - 17;
+        if (shift > 0) {
+            xRaw <<= shift;
+            yRaw <<= shift;
+        } else if (shift < 0) {
+            xRaw >>= -shift;
+            yRaw >>= -shift;
+        }
+
+        const u32 lenSq = static_cast<u32>(xRaw * xRaw) +
+                 static_cast<u32>(yRaw * yRaw);
+        const u32 len = fastISqrt(lenSq);
+        const s32 ilen = static_cast<s32>(len);
+        const s32 xNorm = (xRaw << 12) / ilen;
+        const s32 yNorm = (yRaw << 12) / ilen;
+
+        return {.x = xNorm, .y = yNorm};
+    }
+
+    Storage length() const {
+        return fastISqrt(lengthSquared());
+    }
+
+    bool isZero() const {
+        return x == 0 && y == 0;
+    }
+};

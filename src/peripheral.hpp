@@ -7,7 +7,7 @@ struct AFIOPeripheral {};
 struct USART1Peripheral {};
 struct DMAPeripheral {};
 struct SPI1Peripheral {};
-
+struct ADC1Peripheral {};
 template <typename PeripheralTag>
 struct PeripheralTraits;
 
@@ -53,6 +53,14 @@ struct PeripheralTraits<SPI1Peripheral> {
     using ResetBit = PB2_CLOCK_RESET::SPI1RST;
     using ClockEnableRegister = PB2_CLOCK_ENABLE;
     using ClockEnableBit = PB2_CLOCK_ENABLE::SPI1EN;
+};
+
+template <>
+struct PeripheralTraits<ADC1Peripheral> {
+    using ResetRegister = PB2_CLOCK_RESET;
+    using ResetBit = PB2_CLOCK_RESET::ADC1RST;
+    using ClockEnableRegister = PB2_CLOCK_ENABLE;
+    using ClockEnableBit = PB2_CLOCK_ENABLE::ADC1EN;
 };
 
 template <typename PeripheralTag>
