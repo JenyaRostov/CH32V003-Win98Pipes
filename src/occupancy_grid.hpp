@@ -18,7 +18,7 @@ public:
         grid[byteIndex + 1] = containingShort >> 8;
     }
 
-    void setNodeType(const IVec3<s8> pos, const NodeType nodeType) {
+    void setNodeType(const IVec3<s8>& pos, const NodeType nodeType) {
         setNodeType(pos.x, pos.y, pos.z, nodeType);
     }
 
@@ -34,7 +34,7 @@ public:
         return getNodeType(x, y, z) == NodeType::None;
     }
 
-    bool isNodeEmpty(const IVec3<s8> pos) const {
+    bool isNodeEmpty(const IVec3<s8>& pos) const {
         return getNodeType(pos.x, pos.y, pos.z) == NodeType::None;
     }
 

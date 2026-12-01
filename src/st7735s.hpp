@@ -15,6 +15,7 @@ class ST7735S {
 
 public:
     static void setup() {
+        GlobalInterruptGuard guard;
         //TODO: Set configs to DCPin and RSTPin
         kRSTPort.resetPinsAtomic(RSTPin);
         Clock::sleepBusyMs(100);
@@ -27,14 +28,16 @@ public:
         sendCommand(0x11);
         Clock::sleepBusyMs(120);
 
-        sendCommand(0xB1, 0x01, 0x2C, 0x2D);
+        //sendCommand(0xB1, 0x01, 0x2C, 0x2D);
+        sendCommand<true, 0x01, 0x2C, 0x2D>(0xB1);
         Clock::sleepBusyMs(40);
 
         sendCommand(0xB4, 0x07);
         Clock::sleepBusyMs(40);
 
         // Power Control 1 (0xC0):
-        sendCommand(0xC0, 0xA2, 0x02, 0x84);
+        //sendCommand(0xC0, 0xA2, 0x02, 0x84);
+        sendCommand<true, 0xA2, 0x02, 0x84>(0xC0);
         Clock::sleepBusyMs(40);
 
         // Power Control 2 (0xC1):
@@ -42,7 +45,8 @@ public:
         Clock::sleepBusyMs(40);
 
         // Power Control 3 (0xC2):
-        sendCommand(0xC2, 0x24, 0x00);
+        //sendCommand(0xC2, 0x24, 0x00);
+        sendCommand<true,  0x24, 0x00> (0xC2);
         Clock::sleepBusyMs(40);
 
         // VCOM Control 1 (0xC5):
@@ -113,7 +117,8 @@ private:
             kDCPort.resetPinsAtomic(DCPin);
         }
     }
-    template <bool EndTransaction = true, std::convertible_to<u8>... Args>
+
+    /*template <bool EndTransaction = true, std::convertible_to<u8>... Args>
     static void sendCommand(const u8 command, const Args... data) {
         constexpr size_t size = sizeof...(Args);
         const std::array<u8, size> arr{static_cast<u8>(data)...};
@@ -130,5 +135,41 @@ private:
         if constexpr  (EndTransaction) {
             SPI::endTransaction();
         }
+    }*/
+    template <bool EndTransaction = true>
+    static void sendCommandImpl(const u8 command, const std::span<const u8> data) {
+        setData<false>(); // Command
+        SPI::beginTransaction();
+        SPI::transfer(command);
+
+        if (!data.empty()) {
+            setData<true>(); // Data
+            for (u8 dataByte : data) {
+                SPI::transfer(dataByte);
+            }
+        }
+
+        if constexpr (EndTransaction) {
+            SPI::endTransaction();
+        }
+    }
+
+    template <u8... Data, bool EndTransaction = true>
+    [[gnu::always_inline]]
+    static void sendCommand(const u8 command) {
+        if constexpr (sizeof...(Data) == 0) {
+            sendCommandImpl<EndTransaction>(command, {});
+        } else {
+            static constexpr std::array<u8, sizeof...(Data)> rodata{Data...};
+            sendCommandImpl<EndTransaction>(command, rodata);
+        }
+    }
+
+    template <bool EndTransaction = true, std::convertible_to<u8>... Args>
+        requires (sizeof...(Args) > 0)
+    [[ALWAYS_INLINE_ATTR]]
+    static void sendCommand(const u8 command, const Args... data) {
+        const std::array<u8, sizeof...(Args)> buf{static_cast<u8>(data)...};
+        sendCommandImpl<EndTransaction>(command, buf);
     }
 };

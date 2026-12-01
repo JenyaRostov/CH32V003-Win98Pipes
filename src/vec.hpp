@@ -154,24 +154,24 @@ struct Vec3 {
 };
 
 template <typename Storage>
-struct IVec3 {
+struct alignas(4) IVec3 {
     Storage x, y, z;
 
-    static constexpr  IVec3 fromInts(Storage x, Storage y, Storage z) {
-        return IVec3{x, y, z};
+    static constexpr IVec3 fromInts(const Storage x, const Storage y, const Storage z) {
+        return IVec3{.x = x, .y = y, .z = z};
     }
 
-    IVec3 operator+(const IVec3 other) const {
+    IVec3 operator+(const IVec3& other) const {
         return {.x = x + other.x, .y = y + other.y, .z = z + other.z};
     }
 
-    void operator+=(const IVec3 other) {
+    void operator+=(const IVec3& other) {
         x += other.x;
         y += other.y;
         z += other.z;
     }
 
-    IVec3 operator-(const IVec3 other) const {
+    IVec3 operator-(const IVec3& other) const {
         return {.x = x - other.x, .y = y - other.y, .z = z - other.z};
     }
 
@@ -183,7 +183,7 @@ struct IVec3 {
         return {.x = x * other, .y = y * other, .z = z * other};
     }
 
-    IVec3 operator/(const IVec3 other) const {
+    IVec3 operator/(const IVec3& other) const {
         return {.x = x / other.x, .y = y / other.y, .z = z / other.z};
     }
 
@@ -192,6 +192,9 @@ struct IVec3 {
     }
 
     constexpr auto operator<=>(const IVec3& other) const = default;
+    /*constexpr bool operator==(const IVec3& other) const {
+
+    }*/
 
     Storage dot(const IVec3& other) const {
         return x * other.x + y * other.y + z * other.z;

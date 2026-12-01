@@ -7,6 +7,7 @@
 #include "tile_renderer.hpp"
 #include "utils.hpp"
 #include <algorithm>
+#include <array>
 enum class PipeState : u8 { None, Starting, Moving, Extruding, Finished };
 struct PipeInfo {
     PipeState state;
@@ -21,10 +22,11 @@ struct PipeInfo {
 // Camera rotation after restart is unsupported for now and might be added in the future!
 template <
     u32 FPSize,
+    bool Checked,
     u8 Width,
     u8 Height,
     u8 Depth,
-    FixedPoint<FPSize> ZOffsetFromCamera,
+    FixedPoint<FPSize, Checked> ZOffsetFromCamera,
     u32 ViewportWidth,
     u32 ViewportHeight,
     u32 PipesCount,
@@ -202,7 +204,7 @@ public:
 
     template <typename RenderT, bool Shaded>
     static constexpr void
-    drawNode(RenderT& renderer, const NodeType type, const IVec3 pos, const u8 straightSegmentAnimationState, const IVec3 segmentDirection, const u16 color565) {
+    drawNode(RenderT& renderer, const NodeType type, const IVec3& pos, const u8 straightSegmentAnimationState, const IVec3& segmentDirection, const u16 color565) {
         constexpr FP straightSegmentRadius = FP::fromFloat(0.5);
         //pipe going left to right, applies to end pos
 
@@ -290,6 +292,36 @@ public:
         }
     }
 
+
+    [[NO_INLINE_ATTR]]
+    static void gridRenderer(void* ctx, const IVec3& pos, const bool isFg) {
+        using RenderT = TileRenderer<ViewportWidth, ViewportHeight, kTileArea, PipesScreensaver>;
+        struct RenderData {
+            RenderT renderer;
+            IVec3 pos;
+            u16 color;
+        };
+        auto data = static_cast<RenderData*>(ctx);
+        const NodeType nodeType = grid.getNodeType(pos.x, pos.y, pos.z);
+        if (nodeType == NodeType::None) {
+            return;
+        }
+        if (isFg) {
+            data->renderer.setMode(TileRendererMode::FillingFG);
+        }
+        u8 animationState = kMaxAnimationState; // full
+        IVec3 segmentDir = IVec3::zero();
+        //check if we have any pipes that are currently drawing in that position
+        for (const auto& pipe : pipes) {
+            if (pipe.pos == pos) {
+                animationState = pipe.currentExtrusionState;
+                segmentDir = pipe.dir;
+                break;
+            }
+        }
+        drawNode<decltype(data->renderer), true>(data->renderer, nodeType, pos, animationState,  segmentDir, getPipeColorFromIndex(colorGrid.getNodeColorIndex(pos)));
+
+    };
     //TODO: In Renderer check if pixel is writable - if not DO NOT compute Shading
     static void renderNodeFgBg(const IVec3& pos) {
         using RenderT = TileRenderer<ViewportWidth, ViewportHeight, kTileArea, PipesScreensaver>;
@@ -299,7 +331,7 @@ public:
             u16 color;
         };
         RenderData data{.renderer = createTileRendererAndResetTile(pos), .pos = pos};
-        constexpr GridCellVisitedCallback gridRenderer = [](void* ctx, const IVec3& pos, const bool isFg) {
+        /*constexpr GridCellVisitedCallback gridRenderer = [](void* ctx, const IVec3& pos, const bool isFg) {
             auto data = static_cast<RenderData*>(ctx);
             if (grid.isNodeEmpty(pos)) {
                 return;
@@ -319,7 +351,7 @@ public:
             }
             drawNode<decltype(data->renderer), true>(data->renderer, grid.getNodeType(pos.x, pos.y, pos.z), pos, animationState,  segmentDir, getPipeColorFromIndex(colorGrid.getNodeColorIndex(pos)));
 
-        };
+        };*/
         traceCubes<gridRenderer>(Vec3::fromInts(0, 0, 0), pos, &data);
     }
 
@@ -452,7 +484,12 @@ private:
     }
 
     static void flush() {
-        assert(flushFunction != nullptr && "Please set flush function");
+        if constexpr (Checked) {
+            assert(flushFunction != nullptr && "Please set flush function");
+        }
+        if (flushFunction == nullptr) {
+            return;
+        }
         flushFunction();
     }
 private:
@@ -611,6 +648,7 @@ private:
     static constexpr const auto& kCellsTilesMetadata = kGridMetadata.cellTileMetadata;
     constexpr static u32 kTileArea =
 #include "pipe_metadata_gen/tile_area_size.inc"
+
 
 
         [[NO_INLINE_ATTR]]

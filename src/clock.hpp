@@ -40,7 +40,7 @@ public:
         // that an interrupt is generated every targetFiringInterval microseconds.
         static void configureAsSimpleTimer(const u16 targetFiringInterval) {
             // assumes a mhz-range clockFrequency
-            *TIM2_PSC::self() = (clockFrequency / 1000000) - 1;
+            *TIM2_PSC::self() = (clockFrequency / 1'000'000) - 1;
             *TIM2_ATRLR::self() = targetFiringInterval - 1;
         }
 
@@ -181,11 +181,10 @@ public:
 
     [[RELEASE_INLINE_ATTR]]
     static void setupHighSpeed() {
-        FLASH_ACTLR::setBitsRMW(FLASH_ACTLR::LatencyState{1} // 1 wait
-        );
+        FLASH_ACTLR::setBitsRMW(FLASH_ACTLR::LatencyState{1}); // 1 wait
+
         enablePLL(true);
-        while (!isPLLReady()) {
-        }
+        while (!isPLLReady()) {}
         RCC_CFGR0::setBitsRMW(RCC_CFGR0::SystemClockSRC{0b10}, // pll as source
                               RCC_CFGR0::HBPrescaler{0b000}    // disabled
         );
@@ -207,12 +206,13 @@ public:
     //TODO: Add std::micro overload
     [[NO_INLINE_ATTR]]
     static void sleepBusy(u32 us) {
-        if (us == 0)
+        if (us == 0) {
             return;
-        u32 start = getCounterValue();
-        u32 end = start + (ticksPerUs * us);
+        }
+        const u32 start = getCounterValue();
+        const u32 end = start + (ticksPerUs * us);
 
-        while (static_cast<int32_t>(end - (getCounterValue())) > 0) {
+        while (static_cast<i32>(end - (getCounterValue())) > 0) {
             __asm volatile("nop");
         }
     }

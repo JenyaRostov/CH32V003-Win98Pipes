@@ -97,7 +97,8 @@ public:
 
     enum class SPIOperationStatus {
         Started,
-        Busy
+        Busy,
+        Finished
     };
 
     // DMA blocking transfer. Will return Busy if async operation is in flight
@@ -112,14 +113,13 @@ public:
             RXDMA::configureData(const_cast<char*>(dst), size);
             Ctrl2::setBitsRMW(Ctrl2::TXDMAEN{1}, Ctrl2::RXDMAEN{1});
         }
-        // TODO: wait for DMA interrupt (either catch the interrupt and set the software flag OR check the TCIF flag manually.) Probably the
-        // same for RX. Also make an async version.
         while (!TXDMA::getInterruptStatus().isBitSet(DMA<3>::Interrupt::CTCIF)) {
             nop();
         }
         TXDMA::clearInterrupts<DMA<3>::Interrupt::CTCIF>();
         waitWhileBusy();
         Ctrl2::setBitsRMW(Ctrl2::TXDMAEN{0}, Ctrl2::RXDMAEN{0});
+        return SPIOperationStatus::Finished;
     }
 
 

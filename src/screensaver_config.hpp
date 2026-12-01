@@ -2,13 +2,14 @@
 #include "fixed_point.hpp"
 #include "pipes_screensaver.hpp"
 #include "utils.hpp"
-
+#include "assert_configs.hpp"
 constexpr i32 ScreenSaverWidth = 160;
 constexpr i32 ScreenSaveHeight = 128;
 constexpr i32 FPSize = 14;
 using FP = FixedPoint<FPSize>;
 using ScreensaverT = PipesScreensaver<
     FPSize,
+    AssertConfigs::kFixedPointAssert,
     10,
     10,
     10,

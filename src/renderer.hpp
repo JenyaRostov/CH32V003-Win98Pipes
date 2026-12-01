@@ -1,8 +1,9 @@
 ﻿#pragma once
-#include "utils.hpp"
-#include "fixed_point.hpp"
-#include "vec.hpp"
+#include "assert_configs.hpp"
 #include "compact_projection.hpp"
+#include "fixed_point.hpp"
+#include "utils.hpp"
+#include "vec.hpp"
 namespace Renderer {
 static constexpr u16 packRgb565(const u8 r, const u8 g, const u8 b) { return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3); }
 
@@ -51,7 +52,7 @@ template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bo
     FixedPoint<FPSize> k2 = FixedPoint<FPSize>::fromInt(0)
 ) {
     using FP = FixedPoint<FPSize>;
-    Vec3<FPSize> v1 = v1In, v2 = v2In, v3 = v3In;
+    //Vec3<FPSize> v1 = v1In, v2 = v2In, v3 = v3In;
     const FP zero = FP::fromInt(0);
     const FP one = FP::fromInt(1);
     const FP half = FP::fromFloat(0.5f);
@@ -59,12 +60,21 @@ template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bo
     const FP diffuse = FP::fromFloat(0.75f);
     const FP scale = FP::fromInt(256);
 
-    if (v1.y > v2.y)
+    const Vec3<FPSize>* p1 = &v1In;
+    const Vec3<FPSize>* p2 = &v2In;
+    const Vec3<FPSize>* p3 = &v3In;
+    if (p1->y > p2->y) std::swap(p1, p2);
+    if (p2->y > p3->y) std::swap(p2, p3);
+    if (p1->y > p2->y) std::swap(p1, p2);
+    Vec3<FPSize> v1 = *p1;
+    Vec3<FPSize> v2 = *p2;
+    Vec3<FPSize> v3 = *p3;
+    /*if (v1.y > v2.y)
         std::swap(v1, v2);
     if (v2.y > v3.y)
         std::swap(v2, v3);
     if (v1.y > v2.y)
-        std::swap(v1, v2);
+        std::swap(v1, v2);*/
 
     const FP dx12 = v2.x - v1.x;
     const FP dy12 = v2.y - v1.y;
@@ -182,7 +192,9 @@ static constexpr u32 fillRotatedOval(
     const u16 color565
 ) {
     static_assert(FPSize >= 8 && FPSize <= 15, "sin/cos products below assume Q8..Q15");
-    assert(rx < 70 && ry < 70 && rx >= 0 && ry >= 0);
+    if constexpr (AssertConfigs::kFillRotatedOvalAssert) {
+        assert(rx < 70 && ry < 70 && rx >= 0 && ry >= 0);
+    }
     if (rx <= 0 || ry <= 0 || rx > 16000 || ry > 16000) {
         return 0;
     }
