@@ -72,7 +72,7 @@ public:
 
     //fills the entire screen with a color
     static void fill(const u16 color) {
-        setWindow(SIVec2::fromInts(0, 0), SIVec2::fromInts(Width - 1, Height - 1));
+        setWindow(0, 0, Width - 1, Height - 1);
         sendCommand<false>(0x2C); //keep SPI transaction open
         setData<true>();
 
@@ -83,26 +83,31 @@ public:
 
         SPI::endTransaction();
     }
-    static void setWindow(SIVec2 p1, SIVec2 p2) {
-        if (p1.x > p2.x) {
-            std::swap(p1.x, p2.x);
+    [[NO_INLINE_ATTR]]
+    static void setWindow(u32 x1, const u32 y1, u32 x2, const u32 y2) {
+        if (x1 > x2) {
+            std::swap(x1, x2);
         }
         // CASET
         sendCommand(
             0x2A,
-            p1.x >> 8,
-            p1.x & 0xFF,
-            p2.x >> 8,
-            p2.x & 0xFF
+            x1 >> 8,
+            x1 & 0xFF,
+            x2 >> 8,
+            x2 & 0xFF
         );
         // RASET
         sendCommand(
             0x2B,
-            p1.y >> 8,
-            p1.y & 0xFF,
-            p2.y >> 8,
-            p2.y & 0xFF
+            y1 >> 8,
+            y1 & 0xFF,
+            y2 >> 8,
+            y2 & 0xFF
         );
+    }
+    [[NO_INLINE_ATTR]]
+    static void setWindow(const SIVec2 p1, const SIVec2 p2) {
+        setWindow(p1.x, p1.y, p2.x, p2.y);
     }
 
 private:
@@ -137,6 +142,7 @@ private:
         }
     }*/
     template <bool EndTransaction = true>
+
     static void sendCommandImpl(const u8 command, const std::span<const u8> data) {
         setData<false>(); // Command
         SPI::beginTransaction();

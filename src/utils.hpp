@@ -49,6 +49,7 @@ static inline void nop() {
     __asm volatile ("nop");
 }
 
+[[NO_INLINE_ATTR]]
 constexpr static u32 fastISqrt(u32 n) {
     u32 root = 0, bit = 1UL << 30;
     while (bit > n) bit >>= 2;

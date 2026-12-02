@@ -7,6 +7,7 @@
 template <u8 Width, u8 Height, u8 Depth>
 class OccupancyGrid {
 public:
+    [[NO_INLINE_ATTR]]
     void setNodeType(const u32 x, const u32 y, const u32 z, const NodeType nodeType) {
         const u32 seqIndex = (x + Width * y + Width * Height * z) * nodeBitSize;
         const u32 byteIndex = seqIndex >> 3;
@@ -18,10 +19,11 @@ public:
         grid[byteIndex + 1] = containingShort >> 8;
     }
 
-    void setNodeType(const IVec3<s8>& pos, const NodeType nodeType) {
+    void setNodeType(const FastIVec3& pos, const NodeType nodeType) {
         setNodeType(pos.x, pos.y, pos.z, nodeType);
     }
 
+    [[NO_INLINE_ATTR]]
     NodeType getNodeType(const u32 x, const u32 y, const u32 z) const {
         const u32 seqIndex = (x + Width * y + Width * Height * z) * nodeBitSize;
         const u32 byteIndex = seqIndex >> 3;
@@ -34,12 +36,16 @@ public:
         return getNodeType(x, y, z) == NodeType::None;
     }
 
-    bool isNodeEmpty(const IVec3<s8>& pos) const {
+    bool isNodeEmpty(const FastIVec3& pos) const {
         return getNodeType(pos.x, pos.y, pos.z) == NodeType::None;
     }
 
     constexpr static u16 posToCoord(const u32 x, const u32 y, const u32 z){
         return (x + Width * y + Width * Height * z);
+    }
+
+    constexpr static u16 posToCoordForMetadata(const u8 y, const u8 z){
+        return (y + Height * z);
     }
 
     constexpr static IVec3<u8> coordToPos(const u16 gridCoord){

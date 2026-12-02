@@ -153,14 +153,26 @@ struct Vec3 {
     }
 };
 
+template<typename T>
+struct IVec3;
+using PackedIVec3 = IVec3<i8>;
+using FastIVec3 = IVec3<i32>;
+
 template <typename Storage>
-struct alignas(4) IVec3 {
+struct IVec3 {
     Storage x, y, z;
 
     static constexpr IVec3 fromInts(const Storage x, const Storage y, const Storage z) {
         return IVec3{.x = x, .y = y, .z = z};
     }
 
+    constexpr FastIVec3 toFast() const {
+        return {.x = static_cast<i32>(x), .y = static_cast<i32>(y), .z = static_cast<i32>(z)};
+    }
+
+    constexpr PackedIVec3 toPacked() const {
+        return {.x = static_cast<i8>(x), .y = static_cast<i8>(y), .z = static_cast<i8>(z)};
+    }
     IVec3 operator+(const IVec3& other) const {
         return {.x = x + other.x, .y = y + other.y, .z = z + other.z};
     }
@@ -192,9 +204,6 @@ struct alignas(4) IVec3 {
     }
 
     constexpr auto operator<=>(const IVec3& other) const = default;
-    /*constexpr bool operator==(const IVec3& other) const {
-
-    }*/
 
     Storage dot(const IVec3& other) const {
         return x * other.x + y * other.y + z * other.z;
@@ -266,6 +275,7 @@ struct alignas(4) IVec3 {
     constexpr static IVec3 unitZ() { return {.x = 0, .y = 0, .z = 1}; }
     constexpr static IVec3 zero() { return {.x = 0, .y = 0, .z = 0}; }
 };
+
 
 template <u8 FPSize>
 struct Vec2 {

@@ -7,7 +7,7 @@ enum class TileRendererMode {
 };
 template <u32 ViewportWidth, u32 ViewportHeight, u32 TileArea, typename ScreensaverT>
 class TileRenderer {
-    using TileT = std::array<u16, TileArea>;
+    using TileT = std::array<u8, TileArea>;
     using TileHelperT = std::array<u8, TileArea / 8 + 1>;
 
 public:
@@ -27,14 +27,14 @@ public:
     }
 
     [[NO_INLINE_ATTR]]
-    constexpr void fill(const i32 x, const i32 y, const i32 count, const u16 color) {
+    constexpr void fill(const i32 x, const i32 y, const i32 count, const u8 color) {
         for (i32 i = 0; i < count; ++i) {
             setPixel(x + i, y, color);
         }
     }
 
     [[NO_INLINE_ATTR]]
-    constexpr void setPixel(const i32 x, const i32 y, const u16 color) {
+    constexpr void setPixel(const i32 x, const i32 y, const u8 color) {
         const u32 localX = static_cast<u32>(x - tileLeft);
         const u32 localY = static_cast<u32>(y - tileTop);
         if (localX >= tileWidth || localY >= tileHeight) {

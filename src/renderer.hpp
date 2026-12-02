@@ -14,7 +14,7 @@ static constexpr u16 packRgb565(const u32 color) {
     return packRgb565(r, g, b);
 }
 template <typename RenderT, u32 ViewportWidth, u32 ViewportHeight>
-static constexpr u32 drawHorizontalLine(RenderT& renderer, const i32 y, i32 xStart, i32 xEnd, const u16 color565) {
+static constexpr u32 drawHorizontalLine(RenderT& renderer, const i32 y, i32 xStart, i32 xEnd, const u8 color) {
     if (xEnd < xStart) {
         std::swap(xStart, xEnd);
     }
@@ -28,7 +28,7 @@ static constexpr u32 drawHorizontalLine(RenderT& renderer, const i32 y, i32 xSta
         return 0;
     }
 
-    renderer.fill(xStart, y, xEnd - xStart + 1, color565);
+    renderer.fill(xStart, y, xEnd - xStart + 1, color);
     return xEnd - xStart + 1;
 }
 
@@ -47,7 +47,7 @@ template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bo
     const Vec3<FPSize>& v1In,
     const Vec3<FPSize>& v2In,
     const Vec3<FPSize>& v3In,
-    const u16 color565,
+    const u8 color,
     FixedPoint<FPSize> k1 = FixedPoint<FPSize>::fromInt(0),
     FixedPoint<FPSize> k2 = FixedPoint<FPSize>::fromInt(0)
 ) {
@@ -58,7 +58,7 @@ template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bo
     const FP half = FP::fromFloat(0.5f);
     const FP ambient = half;
     const FP diffuse = FP::fromFloat(0.75f);
-    const FP scale = FP::fromInt(256);
+    const FP scale = FP::fromInt(31);
 
     const Vec3<FPSize>* p1 = &v1In;
     const Vec3<FPSize>* p2 = &v2In;
@@ -99,8 +99,9 @@ template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bo
     const auto drawHalf = [&](const Vec3<FPSize>& top, const Vec3<FPSize>& bottom) {
         const i32 yBegin = std::max<i32>(0, pixelBoundary(top.y));
         const i32 yEnd = std::min(static_cast<i32>(ViewportHeight), pixelBoundary(bottom.y));
-        if (yBegin >= yEnd)
+        if (yBegin >= yEnd) {
             return;
+        }
 
         const FP sampleY = FP::fromInt(yBegin) + half;
         const FP dy = bottom.y - top.y;
@@ -127,21 +128,22 @@ template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bo
                         const FP clampedU = std::clamp(u, -one, one);
                         const FP w = (one - clampedU * clampedU).sqrt();
                         const FP ndotl = std::max(zero, clampedU * k1 + w * k2);
-                        const i32 intensity = std::min<i32>(256, static_cast<i32>((ambient + diffuse * ndotl) * scale));
+                        const i32 intensity = std::min<i32>(31, static_cast<i32>((ambient + diffuse * ndotl) * scale));
 
-                        renderer.setPixel(x, y, shadeRGB565(color565, intensity));
+                        renderer.setPixel(x, y, (intensity << 3) | (color & 0b111));
                         u += du;
                     }
                     pixelsDrawn += static_cast<u32>(xEnd - xBegin);
                 } else {
-                    pixelsDrawn += drawHorizontalLine<RenderT, ViewportWidth, ViewportHeight>(renderer, y, xBegin, xEnd - 1, color565);
+                    pixelsDrawn += drawHorizontalLine<RenderT, ViewportWidth, ViewportHeight>(renderer, y, xBegin, xEnd - 1, color);
                 }
             }
 
             xShort += shortSlope;
             xLong += longSlope;
-            if constexpr (Shaded)
+            if constexpr (Shaded) {
                 uShort += uSlope;
+            }
         }
     };
 
@@ -152,9 +154,9 @@ template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bo
 
 template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight>
 static constexpr u32
-renderQuad(RenderT& renderer, const Vec3<FPSize> v1, const Vec3<FPSize>& v2, const Vec3<FPSize>& v3, const Vec3<FPSize>& v4, const u16 color565) {
-    return renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, false>(renderer, v1, v2, v3, color565) +
-           renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, false>(renderer, v1, v3, v4, color565);
+renderQuad(RenderT& renderer, const Vec3<FPSize> v1, const Vec3<FPSize>& v2, const Vec3<FPSize>& v3, const Vec3<FPSize>& v4, const u8 color) {
+    return renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, false>(renderer, v1, v2, v3, color) +
+           renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, false>(renderer, v1, v3, v4, color);
 }
 
 template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight>
@@ -170,17 +172,18 @@ static constexpr u32 renderQuadShaded(
     const FixedPoint<FPSize> u4,
     const FixedPoint<FPSize> k1,
     const FixedPoint<FPSize> k2,
-    const u16 color565
+    const u8 color
 ) {
     v1.z = u1;
     v2.z = u2;
     v3.z = u3;
     v4.z = u4;
-    return renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, true>(renderer, v1, v2, v3, color565, k1, k2) +
-           renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, true>(renderer, v1, v3, v4, color565, k1, k2);
+    return renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, true>(renderer, v1, v2, v3, color, k1, k2) +
+           renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, true>(renderer, v1, v3, v4, color, k1, k2);
 }
 
 template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight>
+
 static constexpr u32 fillRotatedOval(
     RenderT& renderer,
     const i32 cx,
@@ -189,7 +192,7 @@ static constexpr u32 fillRotatedOval(
     const FixedPoint<FPSize> ry,
     const FixedPoint<FPSize> cosVal,
     const FixedPoint<FPSize> sinVal,
-    const u16 color565
+    const u8 color
 ) {
     static_assert(FPSize >= 8 && FPSize <= 15, "sin/cos products below assume Q8..Q15");
     if constexpr (AssertConfigs::kFillRotatedOvalAssert) {
@@ -269,8 +272,8 @@ static constexpr u32 fillRotatedOval(
             }
             stepLeft(E2, dx2, dy2, x2);
 
-            drawnPixels += drawHorizontalLine<RenderT, ViewportWidth, ViewportHeight>(renderer, y + cy, x1 + cx, x2 + cx, color565);
-            drawnPixels += drawHorizontalLine<RenderT, ViewportWidth, ViewportHeight>(renderer, -y + cy, cx - x1, cx - x2, color565);
+            drawnPixels += drawHorizontalLine<RenderT, ViewportWidth, ViewportHeight>(renderer, y + cy, x1 + cx, x2 + cx, color);
+            drawnPixels += drawHorizontalLine<RenderT, ViewportWidth, ViewportHeight>(renderer, -y + cy, cx - x1, cx - x2, color);
         }
         stepDown(E1, dx1, dy1, x1);
         stepDown(E2, dx2, dy2, x2);
@@ -285,21 +288,19 @@ static constexpr u32 renderImposterSphere(
     const Vec3<FPSize>& pos,
     const FixedPoint<FPSize> radius,
     const CompactProjection<FPSize>& proj,
-    const u16 color565,
+    const u8 color,
     const Vec3<FPSize>& lightPos
 ) {
     using Vec2 = Vec2<FPSize>;
     using Vec3 = Vec3<FPSize>;
     using FP = FixedPoint<FPSize>;
 
-    // 1. Near-plane cull
     if (pos.z <= FP::fromInt(0) || pos.z <= radius) {
         return 0;
     }
 
     const i32 halfH = ViewportHeight >> 1;
 
-    // 2. Project 3D center and radius to 2D screen space
     const FP invZ = FP::fromInt(1) / pos.z;
     const FP scale = proj.focalLength * invZ;
 
@@ -319,7 +320,7 @@ static constexpr u32 renderImposterSphere(
     i32 rSq = 0;
     FP invR = FP::fromInt(0);
     FP invR255 = FP::fromInt(0);
-    constexpr i32 kAmbient = 130;
+    constexpr i32 kAmbient = 16;
 
     if constexpr (Shaded) {
         Vec3 toLight = lightPos - pos;
@@ -345,7 +346,7 @@ static constexpr u32 renderImposterSphere(
 
         if constexpr (!Shaded) {
             const i32 count = (maxX - minX) + 1;
-            renderer.fill(minX, py, count, color565);
+            renderer.fill(minX, py, count, color);
             pixelsDrawn += static_cast<u32>(count);
         } else {
             const i32 dy = py - cy;
@@ -371,8 +372,8 @@ static constexpr u32 renderImposterSphere(
                 if (diffuse < 0)
                     {diffuse = 0;}
 
-                const i32 intensity = std::min<i32>(255, kAmbient + ((diffuse * (255 - kAmbient)) >> 8));
-                renderer.setPixel(px, py, shadeRGB565(color565, intensity));
+                const i32 intensity = std::min<i32>(31, kAmbient + ((diffuse * (31 - kAmbient)) >> 8));
+                renderer.setPixel(px, py, (intensity << 3) | (color & 0b111));
             }
 
             pixelsDrawn += static_cast<u32>((maxX - minX) + 1);
@@ -406,11 +407,11 @@ static constexpr u32 renderImposterSphere(
 }
 
 template <u8 FPSize>
-static constexpr u16 computeCapColor(
+static constexpr u8 computeCapColor(
     const Vec3<FPSize>& capCenter,
     const Vec3<FPSize>& capNormal, // -unitDir for start, +unitDir for end
     const Vec3<FPSize>& lightPos,
-    const u16 baseColor565
+    const u8 color
 ) {
     using FP = FixedPoint<FPSize>;
 
@@ -422,11 +423,11 @@ static constexpr u16 computeCapColor(
     const FP ambient = FP::fromFloat(0.5f);
     const FP diffuse = FP::fromFloat(0.75f);
 
-    i32 scale256 = static_cast<i32>((ambient + diffuse * ndotl) * FP::fromInt(256));
-    if (scale256 > 256)
-       { scale256 = 256;}
+    i32 scale31 = static_cast<i32>((ambient + diffuse * ndotl) * FP::fromInt(31));
+    if (scale31 > 31)
+       { scale31 = 31;}
 
-    return shadeRGB565(baseColor565, scale256);
+    return (scale31 << 3) | color;
 }
 
 template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, CompactProjection<FPSize> Projection, bool Shaded>
@@ -437,7 +438,7 @@ static constexpr u32 render3DCylinder(
     const FixedPoint<FPSize> radius,
     const Vec3<FPSize>& lightPos,
     const FixedPoint<FPSize> screenspaceWidthExpansion,
-    const u16 color565
+    const u8 color
 ) {
     using Vec = Vec3<FPSize>;
     using Vec2 = Vec2<FPSize>;
@@ -537,7 +538,7 @@ static constexpr u32 render3DCylinder(
                 -uMax,
                 K1,
                 K2,
-                color565
+                color
             );
         } else {
             drawnPixels += renderQuad<RenderT, FPSize, ViewportWidth, ViewportHeight>(
@@ -546,7 +547,7 @@ static constexpr u32 render3DCylinder(
                 Vec::fromVec2(p2),
                 Vec::fromVec2(p4),
                 Vec::fromVec2(p3),
-                color565
+                color
             );
         }
 
@@ -556,7 +557,7 @@ static constexpr u32 render3DCylinder(
             return vertex;
         };
 
-        const auto drawRim = [&renderer, &s, radius, &nFront, uMax, &drawnPixels, color565, K1, K2](const Vec& endpoint, const Vec2& left, const Vec2& right) {
+        const auto drawRim = [&renderer, &s, radius, &nFront, uMax, &drawnPixels, color, K1, K2](const Vec& endpoint, const Vec2& left, const Vec2& right) {
             const auto rimVertex = [&](FP u) {
                 const FP w = (FP::fromInt(1) - u * u).sqrt();
                 const Vec offset = (s * u + nFront * w) * radius;
@@ -590,7 +591,7 @@ static constexpr u32 render3DCylinder(
                     rim[0],
                     rim[i],
                     rim[i + 1],
-                    color565,
+                    color,
                     K1,
                     K2
                 );
@@ -606,10 +607,10 @@ static constexpr u32 render3DCylinder(
     }
 
     if (startFacesCamera) {
-        drawnPixels += drawEndpoint(start, computeCapColor(start, startNormal, lightPos, color565));
+        drawnPixels += drawEndpoint(start, computeCapColor(start, startNormal, lightPos, color));
     }
     if (endFacesCamera) {
-        drawnPixels += drawEndpoint(end, computeCapColor(end, endNormal, lightPos, color565));
+        drawnPixels += drawEndpoint(end, computeCapColor(end, endNormal, lightPos, color));
     }
 
     return drawnPixels;
