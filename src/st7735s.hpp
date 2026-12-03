@@ -1,9 +1,9 @@
 ﻿#pragma once
+#include "clock.hpp"
 #include "hardware_spi.hpp"
+#include "renderer.hpp"
 #include "software_spi.hpp"
 #include "vec.hpp"
-#include "clock.hpp"
-#include "renderer.hpp"
 
 template <typename SPI>
 concept SPIType = requires(std::remove_cvref_t<SPI> s) { []<auto... Args>(const HardwareSPI<Args...>&) {}(s); } ||
@@ -32,7 +32,7 @@ public:
         sendCommand<true, 0x01, 0x2C, 0x2D>(0xB1);
         Clock::sleepBusyMs(40);
 
-        sendCommand(0xB4, 0x07);
+        sendCommand<true, 0x07>(0xB4);
         Clock::sleepBusyMs(40);
 
         // Power Control 1 (0xC0):
@@ -41,7 +41,7 @@ public:
         Clock::sleepBusyMs(40);
 
         // Power Control 2 (0xC1):
-        sendCommand(0xC1, 0xC5);
+        sendCommand<true, 0xC5>(0xC1);
         Clock::sleepBusyMs(40);
 
         // Power Control 3 (0xC2):
@@ -51,18 +51,21 @@ public:
 
         // VCOM Control 1 (0xC5):
 
-        sendCommand(0xC5, 0x22);
+        sendCommand<true, 0x22>(0xC5);
         Clock::sleepBusyMs(40);
 
-        sendCommand(0x3A, 0x05);
+        sendCommand<true, 0x05>(0x3A);
         Clock::sleepBusyMs(40);
 
 
-        sendCommand(0x36, 0xC0);
+        //sendCommand<true, 0xC0>(0x36);
+        //MADCTL (orientation)
+        //sendCommand<true, 0xA0>(0x36);
+        sendCommand<true, 0x60>(0x36);
         Clock::sleepBusyMs(40);
 
         fill(0);
-        sendCommand(0x26, 0x04);
+        sendCommand<true, 0x04>(0x26);
         Clock::sleepBusyMs(40);
 
         sendCommand(0x20);
@@ -83,6 +86,38 @@ public:
 
         SPI::endTransaction();
     }
+
+    static void drawLine(u32 x, u32 y, u16* line, u32 length) {
+        setWindow(x, y, x + length - 1, y);
+        sendCommand<false>(0x2C); //keep SPI transaction open
+        setData<true>();
+
+        for (u32 i = 0; i < length; ++i) {
+            SPI::transfer(line[i] >> 8);
+            SPI::transfer(line[i] & 0xFF);
+        }
+
+        SPI::endTransaction();
+    }
+    //This function treats all coordinates as inclusive
+    static void beginStream(const u32 x1, const u32 y1, const u32 x2, const u32 y2) {
+        setWindow(x1, y1, x2, y2);
+        sendCommand<false>(0x2C); //keep SPI transaction open
+        setData<true>();
+    }
+
+    static void writeStream(const u16* pixels, const u32 count) {
+        for (u32 i = 0; i < count; ++i) {
+            SPI::transfer(pixels[i] >> 8);
+            SPI::transfer(pixels[i] & 0xFF);
+        }
+    }
+
+    static void endStream() {
+        SPI::endTransaction();
+    }
+
+    //This function treats all coordinates as inclusive
     [[NO_INLINE_ATTR]]
     static void setWindow(u32 x1, const u32 y1, u32 x2, const u32 y2) {
         if (x1 > x2) {
@@ -143,15 +178,15 @@ private:
     }*/
     template <bool EndTransaction = true>
 
-    static void sendCommandImpl(const u8 command, const std::span<const u8> data) {
+    static void sendCommandImpl(const u8 command, const u8* data, const size_t size) {
         setData<false>(); // Command
         SPI::beginTransaction();
         SPI::transfer(command);
 
-        if (!data.empty()) {
+        if (size > 0) {
             setData<true>(); // Data
-            for (u8 dataByte : data) {
-                SPI::transfer(dataByte);
+            for (size_t i = 0; i < size; ++i) {
+                SPI::transfer(data[i]);
             }
         }
 
@@ -160,14 +195,14 @@ private:
         }
     }
 
-    template <u8... Data, bool EndTransaction = true>
+    template <bool EndTransaction = true, u8... Data>
     [[gnu::always_inline]]
     static void sendCommand(const u8 command) {
         if constexpr (sizeof...(Data) == 0) {
-            sendCommandImpl<EndTransaction>(command, {});
+            sendCommandImpl<EndTransaction>(command, nullptr, 0);
         } else {
-            static constexpr std::array<u8, sizeof...(Data)> rodata{Data...};
-            sendCommandImpl<EndTransaction>(command, rodata);
+            static constexpr u8 rodata[sizeof...(Data)]{Data...};
+            sendCommandImpl<EndTransaction>(command, rodata, sizeof...(Data));
         }
     }
 
@@ -175,7 +210,7 @@ private:
         requires (sizeof...(Args) > 0)
     [[ALWAYS_INLINE_ATTR]]
     static void sendCommand(const u8 command, const Args... data) {
-        const std::array<u8, sizeof...(Args)> buf{static_cast<u8>(data)...};
-        sendCommandImpl<EndTransaction>(command, buf);
+        const u8 buf[sizeof...(Args)]{static_cast<u8>(data)...};
+        sendCommandImpl<EndTransaction>(command, buf, sizeof...(Args));
     }
 };

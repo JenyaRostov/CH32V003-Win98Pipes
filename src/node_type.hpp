@@ -6,7 +6,7 @@ enum class NodeType : u8 {
     TopToBottom,
     FrontToBack,
     SphereJoint,
-    LeftJoinUp,
+    /*LeftJoinUp,
     LeftJointBack,
     LeftJointDown,
     LeftJoinFront,
@@ -29,5 +29,5 @@ enum class NodeType : u8 {
     BackJointUp,
     BackJointRight,
     BackJointDown,
-    BackJointLeft
+    BackJointLeft*/
 };

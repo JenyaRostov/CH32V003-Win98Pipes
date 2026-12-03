@@ -7,6 +7,10 @@
 #include "regs.hpp"
 #include "utils.hpp"
 #include <tuple>
+#ifdef SIMULATOR
+#include <thread>
+#include <chrono>
+#endif
 class Clock {
 public:
     using ConfigureFunc = void (*)();
@@ -175,12 +179,15 @@ public:
 
     [[ALWAYS_INLINE_ATTR]]
     static void enableSystickCounter(const bool enabled, const bool usePrescaler) {
+#ifndef SIMULATOR
         SYSTICK_CTRL::setBitsRMW(SYSTICK_CTRL::Enabled{enabled},
                                  SYSTICK_CTRL::DisablePrescaler{!usePrescaler});
+#endif
     }
 
     [[RELEASE_INLINE_ATTR]]
     static void setupHighSpeed() {
+#ifndef SIMULATOR
         FLASH_ACTLR::setBitsRMW(FLASH_ACTLR::LatencyState{1}); // 1 wait
 
         enablePLL(true);
@@ -190,11 +197,16 @@ public:
         );
         clockFrequency = 48'000'000; // 48mhz
         ticksPerUs = 48;
+#endif
     }
 
     [[ALWAYS_INLINE_ATTR]] [[nodiscard]]
     static u32 getCounterValue() {
+#ifdef SIMULATOR
+        return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+#else
         return SYSTICK_COUNTER::value();
+#endif
     }
 
     [[ALWAYS_INLINE_ATTR]] [[nodiscard]]
@@ -202,6 +214,22 @@ public:
         return clockFrequency;
     }
 
+    [[NO_INLINE_ATTR]]
+    static void sleepBusyTicks(u32 ticks) {
+#ifdef SIMULATOR
+        std::this_thread::sleep_for(std::chrono::microseconds(ticks));
+#else
+        if (ticks == 0) {
+            return;
+        }
+        const u32 start = getCounterValue();
+        const u32 end = start + (ticks);
+
+        while (static_cast<i32>(end - (getCounterValue())) > 0) {
+            __asm volatile("nop");
+        }
+#endif
+    }
     // no overflow check, just dont pass very big values here.
     //TODO: Add std::micro overload
     [[NO_INLINE_ATTR]]
@@ -222,6 +250,13 @@ public:
         sleepBusy(ms * 1000);
     }
 
+    static u32 getTicksPerUs() {
+#ifdef SIMULATOR
+        return 1;
+#else
+        return ticksPerUs;
+#endif
+    }
 private:
     inline static volatile bool isPLLEnabled; // to not check every time we want to sleep. 0 at init
     inline static volatile u32 clockFrequency =

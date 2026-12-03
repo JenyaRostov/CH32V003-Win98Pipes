@@ -1,5 +1,5 @@
 #pragma once
-#include "ch32fun.h"
+#include "utils.hpp"
 
 #define ENUM_LIST_0(n, id) n##0 = (0 | static_cast<int>(id) << 5)
 #define ENUM_LIST_1(n, id) ENUM_LIST_0(n, id), n##1 = (1 | static_cast<int>(id) << 5)

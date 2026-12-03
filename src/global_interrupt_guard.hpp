@@ -4,20 +4,24 @@
 class GlobalInterruptGuard {
 public:
     GlobalInterruptGuard() {
+#ifndef SIMULATOR
         interruptsWereEnabled = __isenabled_irq();
         compilerBarrier(); //to prevent reorderings especially during inlining
         if (interruptsWereEnabled) {
             __disable_irq();
         }
         compilerBarrier();
+#endif
     }
 
     ~GlobalInterruptGuard() {
+#ifndef SIMULATOR
         compilerBarrier();
         if (interruptsWereEnabled) {
             __enable_irq();
         }
         compilerBarrier();
+#endif
     }
     GlobalInterruptGuard(const GlobalInterruptGuard& other) = delete;
     GlobalInterruptGuard(GlobalInterruptGuard&& other) = delete;
@@ -30,20 +34,24 @@ private:
 class ManualGlobalInterruptGuard {
 public:
     ManualGlobalInterruptGuard() {
+#ifndef SIMULATOR
         interruptsWereEnabled = __isenabled_irq();
         compilerBarrier(); //to prevent reorderings especially during inlining
         if (interruptsWereEnabled) {
             __disable_irq();
         }
         compilerBarrier();
+#endif
     }
 
     void release() {
+#ifndef SIMULATOR
         compilerBarrier();
         if (interruptsWereEnabled) {
             __enable_irq();
         }
         compilerBarrier();
+#endif
     }
     ManualGlobalInterruptGuard(const ManualGlobalInterruptGuard& other) = delete;
     ManualGlobalInterruptGuard(ManualGlobalInterruptGuard&& other) = delete;

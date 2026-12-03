@@ -32,7 +32,7 @@ struct Vec3 {
         return Vec3{.x = vec2.x, .y = vec2.y, .z = FP::fromFloat(z)};
     }
 
-    constexpr static Vec3 fromVec2(const Vec2<FPSize> vec2, const s32 z) {
+    constexpr static Vec3 fromVec2(const Vec2<FPSize> vec2, const i32 z) {
         return Vec3{.x = vec2.x, .y = vec2.y, .z = FP::fromInt(z)};
     }
 
@@ -65,7 +65,7 @@ struct Vec3 {
     }
 
     //TODO: optimize this into FP bitshift
-    constexpr Vec3 operator/(const s32 other) const {
+    constexpr Vec3 operator/(const i32 other) const {
         const FP fp = FP::fromInt(other);
         return {.x = x / fp, .y = y / fp, .z = z / fp};
     }
@@ -106,9 +106,9 @@ struct Vec3 {
         constexpr int Frac = FPSize;
         static_assert(Frac <= 16, "FracPart > 16 overflows u32 during normalization");
 
-        const s32 xRaw = x.raw();
-        const s32 yRaw = y.raw();
-        const s32 zRaw = z.raw();
+        const i32 xRaw = x.raw();
+        const i32 yRaw = y.raw();
+        const i32 zRaw = z.raw();
 
         // Safe 32-bit unsigned abs (avoids INT32_MIN UB without i64)
         u32 ax = xRaw < 0 ? 0u - static_cast<u32>(xRaw) : static_cast<u32>(xRaw);
@@ -134,9 +134,9 @@ struct Vec3 {
         const u32 lenSq = (ax * ax) + (ay * ay) + (az * az);
         const u32 len = fastISqrt(lenSq);
 
-        const s32 xNorm = static_cast<s32>((ax << Frac) / len);
-        const s32 yNorm = static_cast<s32>((ay << Frac) / len);
-        const s32 zNorm = static_cast<s32>((az << Frac) / len);
+        const i32 xNorm = static_cast<i32>((ax << Frac) / len);
+        const i32 yNorm = static_cast<i32>((ay << Frac) / len);
+        const i32 zNorm = static_cast<i32>((az << Frac) / len);
 
         return {
             .x = FP(xRaw < 0 ? -xNorm : xNorm),
@@ -226,9 +226,9 @@ struct IVec3 {
     }
 
     [[gnu::noinline]] IVec3 normalize() const {
-        s32 xRaw = x.raw();
-        s32 yRaw = y.raw();
-        s32 zRaw = z.raw();
+        i32 xRaw = x.raw();
+        i32 yRaw = y.raw();
+        i32 zRaw = z.raw();
 
         const u32 ax = std::abs(xRaw);
         const u32 ay = std::abs(yRaw);
@@ -254,10 +254,10 @@ struct IVec3 {
                  static_cast<u32>(yRaw * yRaw) +
                  static_cast<u32>(zRaw * zRaw);
         const u32 len = fastISqrt(lenSq);
-        const s32 ilen = static_cast<s32>(len);
-        const s32 xNorm = (xRaw << 12) / ilen;
-        const s32 yNorm = (yRaw << 12) / ilen;
-        const s32 zNorm = (zRaw << 12) / ilen;
+        const i32 ilen = static_cast<i32>(len);
+        const i32 xNorm = (xRaw << 12) / ilen;
+        const i32 yNorm = (yRaw << 12) / ilen;
+        const i32 zNorm = (zRaw << 12) / ilen;
 
         return {.x = xNorm, .y = yNorm, .z = zNorm};
     }
@@ -317,7 +317,7 @@ struct Vec2 {
     }
 
     //TODO: optimize this into FP bitshift
-    Vec2 operator/(const s32 other) const {
+    Vec2 operator/(const i32 other) const {
         const FP fp = FP::fromInt(other);
         return {.x = x / fp, .y = y / fp};
     }
@@ -339,8 +339,8 @@ struct Vec2 {
     }
 
     u32 lengthSquaredInt() const {
-        const u32 xI = static_cast<u32>(static_cast<s32>(x));
-        const u32 yI = static_cast<u32>(static_cast<s32>(y));
+        const u32 xI = static_cast<u32>(static_cast<i32>(x));
+        const u32 yI = static_cast<u32>(static_cast<i32>(y));
         return xI * xI + yI * yI;
     }
 
@@ -348,8 +348,8 @@ struct Vec2 {
         constexpr int Frac = FPSize;
         static_assert(Frac <= 16, "FracPart > 16 overflows u32 during normalization");
 
-        const s32 xRaw = x.raw();
-        const s32 yRaw = y.raw();
+        const i32 xRaw = x.raw();
+        const i32 yRaw = y.raw();
 
         u32 ax = xRaw < 0 ? 0u - static_cast<u32>(xRaw) : static_cast<u32>(xRaw);
         u32 ay = yRaw < 0 ? 0u - static_cast<u32>(yRaw) : static_cast<u32>(yRaw);
@@ -371,8 +371,8 @@ struct Vec2 {
         const u32 lenSq = (ax * ax) + (ay * ay);
         const u32 len = fastISqrt(lenSq);
 
-        const s32 xNorm = static_cast<s32>((ax << Frac) / len);
-        const s32 yNorm = static_cast<s32>((ay << Frac) / len);
+        const i32 xNorm = static_cast<i32>((ax << Frac) / len);
+        const i32 yNorm = static_cast<i32>((ay << Frac) / len);
 
         return {
             .x = FP(xRaw < 0 ? -xNorm : xNorm),
@@ -445,8 +445,8 @@ struct IVec2 {
     }
 
     [[gnu::noinline]] IVec2 normalize() const {
-        s32 xRaw = x.raw();
-        s32 yRaw = y.raw();
+        i32 xRaw = x.raw();
+        i32 yRaw = y.raw();
 
         const u32 ax = std::abs(xRaw);
         const u32 ay = std::abs(yRaw);
@@ -469,9 +469,9 @@ struct IVec2 {
         const u32 lenSq = static_cast<u32>(xRaw * xRaw) +
                  static_cast<u32>(yRaw * yRaw);
         const u32 len = fastISqrt(lenSq);
-        const s32 ilen = static_cast<s32>(len);
-        const s32 xNorm = (xRaw << 12) / ilen;
-        const s32 yNorm = (yRaw << 12) / ilen;
+        const i32 ilen = static_cast<i32>(len);
+        const i32 xNorm = (xRaw << 12) / ilen;
+        const i32 yNorm = (yRaw << 12) / ilen;
 
         return {.x = xNorm, .y = yNorm};
     }

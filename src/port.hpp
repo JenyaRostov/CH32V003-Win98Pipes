@@ -138,15 +138,19 @@ public:
 
     [[ALWAYS_INLINE_ATTR]]
     static void enableGPIO() {
+#ifndef SIMULATOR
         PB2_CLOCK_ENABLE::setBitsRMW(PB2_CLOCK_ENABLE::PAEnable{true},
                                      PB2_CLOCK_ENABLE::PCEnable{true},
                                      PB2_CLOCK_ENABLE::PDEnable{true});
+#endif
     }
 
     template <bool Enabled>
     [[ALWAYS_INLINE_ATTR]]
     static void enableAFIO() {
+#ifndef SIMULATOR
         Peripheral<AFIOPeripheral>::enableClock<Enabled>();
+#endif
     }
 
     template <Pin Pin, bool Enabled, ExternalInterruptTrigger Trigger>

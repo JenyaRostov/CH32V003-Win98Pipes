@@ -18,7 +18,7 @@ public:
         grid[byteIndex + 1] = containingShort >> 8;
     }
 
-    void setNodeColorIndex(const IVec3<i8>& pos, const u8 colorIndex) {
+    void setNodeColorIndex(const FastIVec3& pos, const u8 colorIndex) {
         setNodeColorIndex(pos.x, pos.y, pos.z, colorIndex);
     }
 
@@ -30,7 +30,7 @@ public:
         return static_cast<u8>((containingShort >> bitIndex) & ((1 << nodeBitSize) - 1));
     }
 
-    u8 getNodeColorIndex(const IVec3<i8>& pos) const {
+    u8 getNodeColorIndex(const FastIVec3& pos) const {
         return getNodeColorIndex(pos.x, pos.y, pos.z);
     }
 

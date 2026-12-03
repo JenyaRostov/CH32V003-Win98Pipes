@@ -20,6 +20,7 @@ public:
         return next() < threshold;
     }
 
+    //[0, N)
     [[NO_INLINE_ATTR]]
     static u32 index(const u32 N) {
         return ((next() >> 16) * N) >> 16;

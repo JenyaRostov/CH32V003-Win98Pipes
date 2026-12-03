@@ -9,8 +9,13 @@ int main(int argc, char** argv) {
         return -1;
     }
     std::string output_hpp = argv[1];
+
     std::ofstream output(output_hpp);
-    output << ScreensaverT::kGridMetadata.area << ";";
-    std::cout << "Saving tile area size: " << ScreensaverT::kGridMetadata.area << std::endl;
+    output << "constexpr static u32 kTileWidth = " << static_cast<int>(ScreensaverT::kGridMetadata.width) << ";\n";
+    output << "constexpr static u32 kTileArea = " << ScreensaverT::kGridMetadata.area << ";\n";
+    output << "constexpr static u32 kTileHeight = " << static_cast<int>(ScreensaverT::kGridMetadata.height) << ";\n";
+    std::cout << "Saving tile size: " << ScreensaverT::kGridMetadata.area << std::endl;
+    std::cout << "Saving tile width: " << static_cast<int>(ScreensaverT::kGridMetadata.width) << std::endl;
+    std::cout << "Saving tile height: " << static_cast<int>(ScreensaverT::kGridMetadata.height) << std::endl;
     return 0;
 }

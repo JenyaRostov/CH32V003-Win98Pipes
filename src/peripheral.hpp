@@ -96,6 +96,8 @@ private:
 public:
     template <bool Enabled>
     static void enableClock() {
+#ifndef SIMULATOR
         ClockEnableRegister::setBitsRMW(ClockEnableBit{Enabled});
+#endif
     }
 };

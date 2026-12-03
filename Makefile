@@ -25,7 +25,8 @@ CFLAGS += -isystem /usr/include/newlib/c++/$(V)/riscv64-unknown-elf/rv32e/ilp32e
           -isystem /usr/include/newlib/c++/$(V)/riscv64-unknown-elf \
           -isystem /usr/include/newlib/c++/$(V)
 #CFLAGS += -ftime-report
-CFLAGS += -fopt-info-inline-optimized #TODO REMOVE
+CFLAGS += -fstack-usage
+CFLAGS += -gdwarf-4 -fvar-tracking -fvar-tracking-assignments -gvariable-location-views
 CFLAGS += -includesrc/pch.hpp
 
 PCH_HDR = src/pch.hpp
@@ -91,6 +92,20 @@ check-headers:
 	   exit "$$rc" \
 	' sh {};
 
+tile_area_extractor:
+	g++ -std=c++20 -o src/pipe_metadata_gen/tile_area_extractor src/pipe_metadata_gen/tile_area_extractor.cpp pipes_tile_data_host.o
+	src/pipe_metadata_gen/tile_area_extractor src/pipe_metadata_gen/tile_size.inc
+
 generate_pipe_tiles: CFLAGS := $(filter-out -flto -includesrc/pch.hpp,$(CFLAGS))
 generate_pipe_tiles:
 	$(PREFIX)-gcc -c -o pipes_tile_data.o src/pipes_tile_data.cpp $(CFLAGS)
+	g++ -std=c++20 -c -o pipes_tile_data_host.o src/pipes_tile_data.cpp
+	$(MAKE) tile_area_extractor
+
+
+TILE_SIZE_FILE := src/pipe_metadata_gen/tile_size.inc
+
+$(TILE_SIZE_FILE):
+	@echo "Creating default tile_size.inc"
+	@printf "constexpr static u32 kTileArea = 0;\nconstexpr static u32 kTileWidth = 0;\nconstexpr static u32 kTileHeight = 0;\n" > $@
+build generate_pipe_tiles: $(TILE_SIZE_FILE)

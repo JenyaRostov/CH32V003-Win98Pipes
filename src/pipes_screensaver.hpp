@@ -11,8 +11,8 @@
 enum class PipeState : u8 { None, Starting, Moving, Extruding, Finished };
 struct PipeInfo {
     PipeState state;
-    IVec3<i8> pos;
-    IVec3<i8> dir;
+    FastIVec3 pos;
+    FastIVec3 dir;
     u16 color;
     u8 currentExtrusionState{0}; //[0, 4) (25% per step)
     u8 colorIndex;
@@ -54,13 +54,15 @@ private:
     static_assert(kPipeColors.size() <= 4, "Only 4 pipe colors are supported");
     constexpr static u8 kMaxAnimationState = 3;
 public:
-    using FlushFunc = void (*)();
+    using FlushFunc = void (*)(const u8* tile, u32 left, u32 right, u32 top, u32 bottom, u32 width, u32 height, u32 area);
     static void setFlushFunction(const FlushFunc flushFunc) {
         flushFunction = flushFunc;
     }
     // Starts a pipe at the given coordinates and immediately renders it
     static void setPipeCoords(const u32 pipeIndex, const u8 x, const u8 y, const u8 z) {
-        assert(pipeIndex < PipesCount);
+        if (pipeIndex >= PipesCount) {
+            return;
+        }
         u8 colorIndex;
         const u16 color = getRandomPipeColor(colorIndex);
         grid.setNodeType(x, y, z, NodeType::SphereJoint);
@@ -89,18 +91,22 @@ public:
         if (z == Depth - 1 && dir.z == 1) {
             dir.z = -1;
         }
-        pipes[pipeIndex].dir = dir;
-        auto renderer = createTileRendererAndResetTile(IVec3::fromInts(x, y, z));
-        renderNodeFgBg(IVec3::fromInts(x, y, z));
+        pipes[pipeIndex].dir = dir.toFast();
+        auto renderer = createTileRendererAndResetTile(FastIVec3::fromInts(x, y, z));
+        renderNodeFgBg(FastIVec3::fromInts(x, y, z));
         renderer.setMode(TileRendererMode::FillingWork);
-        drawNode<decltype(renderer), true>(renderer, NodeType::SphereJoint, IVec3::fromInts(x, y, z), kMaxAnimationState, IVec3::zero(), colorIndex);
+        drawNode<decltype(renderer), true>(renderer, NodeType::SphereJoint, FastIVec3::fromInts(x, y, z), kMaxAnimationState, FastIVec3::zero(), colorIndex);
         flush();
     }
 
     static void step() {
+
+#ifdef SIMULATOR
+        printf("Stepping for pipe %d\n", pipes[0].state);
+#endif
         const auto advancePipe = [&](PipeInfo& info, const FastIVec3& newPos) {
             info.stepsSinceRotation++;
-            info.pos = newPos.toPacked();
+            info.pos = newPos;
             const NodeType type = getAdvanceStraightNodeType(info.dir);
             grid.setNodeType(info.pos.x, info.pos.y, info.pos.z, type);
             info.state = PipeState::Extruding;
@@ -129,7 +135,7 @@ public:
             }
             case PipeState::Extruding: {
                 const NodeType type = getAdvanceStraightNodeType(pipe.dir);
-                renderCell(pipe, type, pipe.pos);
+                renderCell(pipe, pipeDirFast, type, pipePosFast);
                 ++pipe.currentExtrusionState;
                 if (pipe.currentExtrusionState > kMaxAnimationState) {
                     pipe.state = PipeState::Moving;
@@ -143,26 +149,26 @@ public:
                 const FastIVec3 nextPos = pipePosFast + pipeDirFast;
                 const bool willHitWallAfterNextStep = checkPipeAdvanceHitSomething(nextPos, pipeDirFast);
 
+
                 //enforce at least 1 straight segment before rotations
                 if ((willHitWallAfterNextStep || Random::chance<kChanceToRotate>()) && pipe.stepsSinceRotation > 0) {
-                    const auto newDirections = getRandomPermutationPossibleDirections(pipe.dir);
+                    const auto newDirections = getRandomPermutationPossibleDirections(pipeDirFast);
                     bool foundNewDir = false;
                     for (const auto& newDir : newDirections) {
-                        const FastIVec3 newDirFast = newDir.toFast();
-                        const FastIVec3 newPos = nextPos + newDirFast;
+                        const FastIVec3 newPos = nextPos + newDir;
                         if (newPos.x < 0 || newPos.y < 0 || newPos.z < 0 || newPos.x >= Width || newPos.y >= Height || newPos.z >= Depth) {
                             continue;
                         }
 
                         if (grid.isNodeEmpty(newPos)) {
                             //Check if turning to that direction would create a double rotation (two rotations in a row)
-                            if (checkPipeAdvanceHitSomething(newPos, newDirFast)) {
+                            if (checkPipeAdvanceHitSomething(newPos, newDir)) {
                                 continue;
                             }
                             pipe.dir = newDir;
                             foundNewDir = true;
                             grid.setNodeType(nextPos, NodeType::SphereJoint);
-                            renderCell(pipe, NodeType::SphereJoint, pipe.pos);
+                            renderCell(pipe, newDir, NodeType::SphereJoint, pipePosFast);
                             pipe.stepsSinceRotation = 0;
                             advancePipe(pipe, newPos);
                             break;
@@ -203,7 +209,7 @@ public:
 
     template <typename RenderT, bool Shaded>
     static constexpr void
-    drawNode(RenderT& renderer, const NodeType type, const IVec3& pos, const u8 straightSegmentAnimationState, const IVec3& segmentDirection, const u8 colorIndex) {
+    drawNode(RenderT& renderer, const NodeType type, const FastIVec3& pos, const u8 straightSegmentAnimationState, const FastIVec3& segmentDirection, const u8 colorIndex) {
         constexpr FP straightSegmentRadius = FP::fromFloat(0.5);
 
         const auto worldPos = gridToWorld(pos);
@@ -290,12 +296,11 @@ public:
 
 
     [[NO_INLINE_ATTR]]
-    static void gridRenderer(void* ctx, const IVec3& pos, const bool isFg) {
+    static void gridRenderer(void* ctx, const FastIVec3& pos, const bool isFg) {
         using RenderT = TileRenderer<ViewportWidth, ViewportHeight, kTileArea, PipesScreensaver>;
         struct RenderData {
             RenderT renderer;
-            IVec3 pos;
-            u16 color;
+            FastIVec3 pos;
         };
         auto data = static_cast<RenderData*>(ctx);
         const NodeType nodeType = grid.getNodeType(pos.x, pos.y, pos.z);
@@ -306,7 +311,7 @@ public:
             data->renderer.setMode(TileRendererMode::FillingFG);
         }
         u8 animationState = kMaxAnimationState; // full
-        IVec3 segmentDir = IVec3::zero();
+        FastIVec3 segmentDir = FastIVec3::zero();
         //check if we have any pipes that are currently drawing in that position
         for (const auto& pipe : pipes) {
             if (pipe.pos == pos) {
@@ -320,12 +325,11 @@ public:
     };
     //TODO: In Renderer check if pixel is writable - if not DO NOT compute Shading
     [[NO_INLINE_ATTR]]
-    static void renderNodeFgBg(const IVec3& pos) {
+    static void renderNodeFgBg(const FastIVec3& pos) {
         using RenderT = TileRenderer<ViewportWidth, ViewportHeight, kTileArea, PipesScreensaver>;
         struct RenderData {
             RenderT renderer;
-            IVec3 pos;
-            u16 color;
+            FastIVec3 pos;
         };
         RenderData data{.renderer = createTileRendererAndResetTile(pos), .pos = pos};
         /*constexpr GridCellVisitedCallback gridRenderer = [](void* ctx, const IVec3& pos, const bool isFg) {
@@ -353,11 +357,11 @@ public:
     }
 
     [[NO_INLINE_ATTR]]
-    static void renderCell(const PipeInfo& pipe, const NodeType type, const IVec3& pos) {
+    static void renderCell(const PipeInfo& pipe, const FastIVec3& dir, const NodeType type, const FastIVec3& pos) {
         auto renderer = createTileRendererAndResetTile(pos);
         renderNodeFgBg(pos);
         renderer.setMode(TileRendererMode::FillingWork);
-        drawNode<decltype(renderer), true>(renderer, type, pos, pipe.currentExtrusionState, pipe.dir, pipe.colorIndex);
+        drawNode<decltype(renderer), true>(renderer, type, pos, pipe.currentExtrusionState, dir, pipe.colorIndex);
         colorGrid.setNodeColorIndex(pos, pipe.colorIndex);
         flush();
     }
@@ -372,15 +376,22 @@ public:
         }
     }*/
 
-
-
+    static u16 getPixelColorFromTileColor(const u8 tileColor) {
+        const u16 pipeColor = getPipeColorFromTileColor(tileColor);
+        return Renderer::shadeRGB565(pipeColor, (tileColor >> 3) * 8);
+    }
 
 private:
     static constexpr FP StartX = -(FP::fromInt(Width - 1) * kGridCellSize) / FP::fromInt(2);
     static constexpr FP StartY = (FP::fromInt(Height - 1) * kGridCellSize) / FP::fromInt(2);
     static constexpr FP StartZ = ZOffsetFromCamera;
     using GridT = OccupancyGrid<Width, Height, Depth>;
-    static constexpr Vec3 gridToWorld(const IVec3 gridPos) {
+
+    static u16 getPipeColorFromTileColor(const u8 tileColor) {
+        return kPipeColors[tileColor & 0b111];
+    }
+
+    static constexpr Vec3 gridToWorld(const FastIVec3& gridPos) {
         return {
             StartX + (FP::fromInt(gridPos.x) * kGridCellSize),
             StartY - (FP::fromInt(gridPos.y) * kGridCellSize),
@@ -388,7 +399,8 @@ private:
         };
     }
 
-    static NodeType getAdvanceStraightNodeType(const IVec3& dir) {
+
+    static NodeType getAdvanceStraightNodeType(const FastIVec3& dir) {
         if (dir.x != 0) {
             return NodeType::LeftToRight;
         }
@@ -399,61 +411,57 @@ private:
         return NodeType::FrontToBack;
     }
 
-    static const std::array<IVec3, 4>& getRandomPermutationPossibleDirections(const IVec3 currentDirection) {
-        if (currentDirection.x != 0) {
-            return X_PERMS[Random::index(24)];
-        } else if (currentDirection.y != 0) {
-            return Y_PERMS[Random::index(24)];
-        } else {
-            return Z_PERMS[Random::index(24)];
+    static std::array<FastIVec3, 4> getRandomPermutationPossibleDirections(const FastIVec3& currentDirection) {
+        std::array<FastIVec3, 4> result{};
+        const u8 perms = DIR_PERMS[Random::index(24)];
+
+        for (i32 i = 0; i < 4; ++i) {
+            const u32 dir = (perms >> (i * 2)) & 0b11;
+            const i32 sign = static_cast<i32>(dir & 1) * 2 - 1;
+            const bool secondAxis = (dir >> 1) != 0;
+
+            if (currentDirection.x != 0) {
+                result[i] = secondAxis ? FastIVec3::fromInts(0, 0, sign)
+                                       : FastIVec3::fromInts(0, sign, 0);
+            } else if (currentDirection.y != 0) {
+                result[i] = secondAxis ? FastIVec3::fromInts(0, 0, sign)
+                                       : FastIVec3::fromInts(sign, 0, 0);
+            } else {
+                result[i] = secondAxis ? FastIVec3::fromInts(0, sign, 0)
+                                       : FastIVec3::fromInts(sign, 0, 0);
+            }
         }
-    }
-
-    static const std::array<IVec3, 4>& getPossiblePipeDirections(const IVec3 currentDirection) {
-        if (currentDirection.x != 0) {
-            return X_PERP;
-        } else if (currentDirection.y != 0) {
-            return Y_PERP;
-        } else {
-            return Z_PERP;
-        }
-    }
-
-    static IVec3 getRandomDirection() {
-        //TODO: Optimize
-        switch (Random::index(3)) {
-        case 0:
-            return X_PERMS[Random::index(24)][Random::index(4)];
-        case 1:
-            return Y_PERMS[Random::index(24)][Random::index(4)];
-        default:
-            return Z_PERMS[Random::index(24)][Random::index(4)];
-        }
-    }
-
-    static constexpr std::array X_PERP =
-        {IVec3::fromInts(0, 1, 0), IVec3::fromInts(0, -1, 0), IVec3::fromInts(0, 0, 1), IVec3::fromInts(0, 0, -1)};
-
-    static constexpr std::array Y_PERP =
-        {IVec3::fromInts(1, 0, 0), IVec3::fromInts(-1, 0, 0), IVec3::fromInts(0, 0, 1), IVec3::fromInts(0, 0, -1)};
-    static constexpr std::array Z_PERP =
-        {IVec3::fromInts(1, 0, 0), IVec3::fromInts(-1, 0, 0), IVec3::fromInts(0, 1, 0), IVec3::fromInts(0, -1, 0)};
-
-    static constexpr auto permuteArray(const std::array<IVec3, 4> in) {
-        std::array<std::array<IVec3, 4>, 24> result{};
-        std::array<int, 4> idx = {0, 1, 2, 3};
-        int count = 0;
-
-        do {
-            result[count++] = {in[idx[0]], in[idx[1]], in[idx[2]], in[idx[3]]};
-        } while (std::ranges::next_permutation(idx).found);
 
         return result;
-    };
+    }
 
-    static constexpr auto X_PERMS = permuteArray(X_PERP);
-    static constexpr auto Y_PERMS = permuteArray(Y_PERP);
-    static constexpr auto Z_PERMS = permuteArray(Z_PERP);
+    static PackedIVec3 getRandomDirection() {
+        static constexpr std::array<PackedIVec3, 6> kDirections = {{
+            { .x = 1,  .y = 0,  .z = 0}, {.x = -1,  .y = 0,  .z = 0},
+            { .x = 0,  .y = 1,  .z = 0}, { .x = 0, .y = -1,  .z = 0},
+            { .x = 0,  .y = 0,  .z = 1}, { .x = 0,  .y = 0, .z = -1}
+        }};
+        return kDirections[Random::index(6)];
+    }
+
+    static constexpr auto DIR_PERMS = []() {
+        //24 permutations of u8's
+        //each permutation contains a single u8
+        //u8 encodes 4 possible directions the pipe can take, each direction encoded in 2 bits and then an if is taken
+        std::array<u8, 24> result{};
+        std::array<u8, 4> blocks{0b00, 0b01, 0b10, 0b11};
+
+        i32 i = 0;
+        do {
+            result[i++] = static_cast<uint8_t>(
+                (blocks[0] << 6) |
+                (blocks[1] << 4) |
+                (blocks[2] << 2) |
+                (blocks[3] << 0)
+            );
+        } while (std::ranges::next_permutation(blocks).found);
+        return result;
+    }();
 
     static u16 getRandomPipeColor(u8& outIndex) {
         outIndex = Random::index(kPipeColors.size());
@@ -471,7 +479,7 @@ private:
         if (flushFunction == nullptr) {
             return;
         }
-        flushFunction();
+        flushFunction(workTile.data(), latestTileMetadata.left, latestTileMetadata.right, latestTileMetadata.top, latestTileMetadata.bottom, latestTileMetadata.right - latestTileMetadata.left, latestTileMetadata.bottom - latestTileMetadata.top, kTileArea);
     }
 private:
     struct GridMetadata {
@@ -499,7 +507,7 @@ private:
         constexpr NodeType types[] = {NodeType::TopToBottom, NodeType::LeftToRight, NodeType::FrontToBack, NodeType::SphereJoint};
         MeasuringRenderer<ViewportWidth, ViewportHeight> mr{};
         for (NodeType type : types) {
-            drawNode<decltype(mr), false>(mr, type, pos, kMaxAnimationState, IVec3::zero(), 0);
+            drawNode<decltype(mr), false>(mr, type, pos.toFast(), kMaxAnimationState, FastIVec3::zero(), 0);
         }
         if (mr.minX >= mr.maxX || mr.minY >= mr.maxY) {
             return 0;
@@ -566,10 +574,10 @@ private:
         return out;
     }
 
-    using GridCellVisitedCallback = void (*)(void* ctx, const IVec3& pos, bool isFg);
+    using GridCellVisitedCallback = void (*)(void* ctx, const FastIVec3& pos, bool isFg);
 
     template <GridCellVisitedCallback VisitCallback>
-    static void traceCubes(const Vec3 cameraPosWorld, const IVec3 targetGridPos, void* ctx) {
+    static void traceCubes(const Vec3 cameraPosWorld, const FastIVec3& targetGridPos, void* ctx) {
         const bool cameraAtOrigin = cameraPosWorld.x.raw() == 0 && cameraPosWorld.y.raw() == 0 && cameraPosWorld.z.raw() == 0;
         if (!cameraAtOrigin) {
             return;
@@ -628,7 +636,7 @@ private:
                         continue;
                     }
 
-                    const IVec3 pos = IVec3::fromInts(x, y, z);
+                    const FastIVec3 pos = FastIVec3::fromInts(x, y, z);
                     VisitCallback(ctx, pos, isFg);
                 }
             }
@@ -642,15 +650,15 @@ private:
     static inline GridT grid;
     static inline ColorGrid<Width, Height, Depth> colorGrid;
 
+public:
     static const GridMetadata kGridMetadata;
     static constexpr const auto& kCellsTilesMetadata = kGridMetadata.cellTileMetadata;
     static constexpr const auto& kCellsTilesTopBottomMetadata = kGridMetadata.cellTileTopBottomMetadata;
-    constexpr static u32 kTileArea =
-#include "pipe_metadata_gen/tile_area_size.inc"
-
+#include "pipe_metadata_gen/tile_size.inc"
+private:
 
         [[NO_INLINE_ATTR]]
-    static TileRenderer<ViewportWidth, ViewportHeight, kTileArea, PipesScreensaver> createTileRendererAndResetTile(const IVec3 gridPos) {
+    static TileRenderer<ViewportWidth, ViewportHeight, kTileArea, PipesScreensaver> createTileRendererAndResetTile(const FastIVec3& gridPos) {
         const u32 cellTileInfo = kGridMetadata.cellTileMetadata[GridT::posToCoord(gridPos.x, gridPos.y, gridPos.z)];
         TileMetadata metadata = unpackTileMetadata(cellTileInfo);
         appendMetadataTopBottom(gridPos.y, gridPos.z, metadata);
