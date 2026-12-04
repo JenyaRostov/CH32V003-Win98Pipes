@@ -1,6 +1,5 @@
 #pragma once
 
-
 #include <chrono>
 #include <concepts>
 #include <ratio>

@@ -4,9 +4,9 @@ extern "C" {
 #include "ch32fun.h"
 }
 #include "hardwareUART.hpp"
+#include "interrupts.inl"
 #include "peripheral_config.hpp"
 #include "st7735s.hpp"
-#include "interrupts.cpp"
 #include "utils.hpp"
 #endif
 #include "clock.hpp"
@@ -68,17 +68,19 @@ void setRandomSeedFromADC() {
     Random::setSeed(seed);
 }
 #ifndef SIMULATOR
-extern "C" [[noreturn, gnu::used]] void __assert_func(const char* file, int line, const char* func, const char* expr) {
+/*extern "C" [[noreturn, gnu::used]] void __assert_func(const char* file, int line, const char* func, const char* expr) {
     __disable_irq();
     Peripheral<DMAPeripheral>::enableClock<false>();
-    char lineStr[12];
-    mini_snprintf(lineStr, sizeof(lineStr), "%d", line);
-    UART::sendStringsBlocking("ASSERTION FAILED: ", expr, " (", file, ":", lineStr, " in ", func, ")\r\n");
-    UART::waitForTC();
+    if constexpr (requires {PeripheralConfig::UART::sendByte();}) {
+        char lineStr[12];
+        mini_snprintf(lineStr, sizeof(lineStr), "%d", line);
+        PeripheralConfig::UART::sendStringsBlocking("ASSERTION FAILED: ", expr, " (", file, ":", lineStr, " in ", func, ")\r\n");
+        PeripheralConfig::UART::waitForTC();
+    }
     while (1) {
         asm volatile("ebreak");
     }
-}
+}*/
 #endif
 template <u32 TargetFPS>
 static void fpsLimit(const u32 startTicks) {
@@ -133,12 +135,12 @@ int main() {
 
 #ifndef SIMULATOR
     //__enable_irq();
-    SPI::setup();
+    PeripheralConfig::SPI::setup();
     Port::PC.setPinsConfig(
         PinConfig(PinMode::Output2Mhz, PinCnf::UniversalPushPullOutput, false, Pin::PC_2),
         PinConfig(PinMode::Output30MHz, PinCnf::UniversalPushPullOutput, false, Pin::PC_7));
 
-    ST7735::setup();
+    PeripheralConfig::ST7735::setup();
 #endif
     //TODO: ALlow the user to define RST pin that will listen to a button press for example and reset everything. also reset everything
     // once all the pipes are terminated.

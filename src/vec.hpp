@@ -54,6 +54,12 @@ struct Vec3 {
         return {.x = x * other, .y = y * other, .z = z * other};
     }
 
+    constexpr void operator*=(const FP other) {
+        x *= other;
+        y *= other;
+        z *= other;
+    }
+
     //TODO: optimize this into FP bitshift
     constexpr Vec3 operator/(const Vec3 other) const {
         return {.x = x / other.x, .y = y / other.y, .z = z / other.z};
@@ -70,23 +76,32 @@ struct Vec3 {
         return {.x = x / fp, .y = y / fp, .z = z / fp};
     }
 
-    constexpr void operator+=(const Vec3 other) {
+    constexpr void operator/=(const i32 other) {
+        const FP fp = FP::fromInt(other);
+        x /= fp;
+        y /= fp;
+        z /= fp;
+    }
+
+    constexpr void operator+=(const Vec3& other) {
         x += other.x;
         y += other.y;
         z += other.z;
     }
 
-    constexpr void operator-=(const Vec3 other) {
+    constexpr void operator-=(const Vec3& other) {
         x -= other.x;
         y -= other.y;
         z -= other.z;
     }
 
-    [[gnu::noinline]] constexpr FP dot(const Vec3& other) const {
+    [[NO_INLINE_ATTR]]
+    constexpr FP dot(const Vec3& other) const {
         return x * other.x + y * other.y + z * other.z;
     }
 
-    [[gnu::noinline]] constexpr Vec3 cross(const Vec3& other) const {
+    [[NO_INLINE_ATTR]]
+    constexpr Vec3 cross(const Vec3& other) const {
         return {
             .x = y * other.z - z * other.y,
             .y = z * other.x - x * other.z,
@@ -94,15 +109,26 @@ struct Vec3 {
         };
     }
 
+    //this assumes NO ALIASING
+    [[NO_INLINE_ATTR]]
+    constexpr void crossInto(Vec3& __restrict dst, const Vec3& __restrict other) const {
+        dst.x = y * other.z - z * other.y;
+        dst.y = z * other.x - x * other.z;
+        dst.z = x * other.y - y * other.x;
+    }
+
+    [[nodiscard]]
     constexpr Vec3 abs() const {
         return {.x = x.abs(), .y = y.abs(), .z = z.abs()};
     }
 
+    [[nodiscard]]
     constexpr FP lengthSquared() const {
         return x * x + y * y + z * z;
     }
 
-    [[gnu::noinline]] constexpr Vec3 normalize() const {
+    [[NO_INLINE_ATTR]]
+    constexpr void normalizeMut() {
         constexpr int Frac = FPSize;
         static_assert(Frac <= 16, "FracPart > 16 overflows u32 during normalization");
 
@@ -117,7 +143,7 @@ struct Vec3 {
 
         const u32 maxBits = ax | ay | az;
         if (maxBits == 0) {
-            return {.x = FP(0), .y = FP(0), .z = FP(0)};
+            return;
         }
 
         const int shift = __builtin_clz(maxBits) - 17;
@@ -138,17 +164,22 @@ struct Vec3 {
         const i32 yNorm = static_cast<i32>((ay << Frac) / len);
         const i32 zNorm = static_cast<i32>((az << Frac) / len);
 
-        return {
-            .x = FP(xRaw < 0 ? -xNorm : xNorm),
-            .y = FP(yRaw < 0 ? -yNorm : yNorm),
-            .z = FP(zRaw < 0 ? -zNorm : zNorm)
-        };
+        x = FP(xRaw < 0 ? -xNorm : xNorm);
+        y = FP(yRaw < 0 ? -yNorm : yNorm);
+        z = FP(zRaw < 0 ? -zNorm : zNorm);
     }
-    constexpr FP length() const {
+
+    [[nodiscard]] constexpr Vec3 normalize() const {
+        Vec3 copy = *this;
+        copy.normalizeMut();
+        return copy;
+    }
+
+    [[nodiscard]] constexpr FP length() const {
         return lengthSquared().sqrt();
     }
 
-    constexpr bool isZero() const {
+    [[nodiscard]] constexpr bool isZero() const {
         return x == 0 && y == 0 && z == 0;
     }
 };

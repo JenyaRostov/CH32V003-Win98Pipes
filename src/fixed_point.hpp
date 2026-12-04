@@ -146,8 +146,16 @@ public:
         return this->mul(other);
     }
 
+    constexpr void operator*=(const FixedPoint other) {
+        *this = this->mul(other);
+    }
+
     constexpr FixedPoint operator/(const FixedPoint other) const {
         return this->div(other);
+    }
+
+    constexpr void operator/=(const FixedPoint other) {
+        *this = this->div(other);
     }
 
     constexpr FixedPoint operator/(const u32 other) const {

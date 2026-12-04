@@ -7,6 +7,7 @@
 template <u8 Width, u8 Height, u8 Depth>
 class ColorGrid {
 public:
+    [[NO_INLINE_ATTR]]
     void setNodeColorIndex(const u32 x, const u32 y, const u32 z, const u8 colorIndex) {
         const u32 seqIndex = (x + Width * y + Width * Height * z) * nodeBitSize;
         const u32 byteIndex = seqIndex >> 3;

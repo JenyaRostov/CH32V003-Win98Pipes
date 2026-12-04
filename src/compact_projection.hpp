@@ -47,6 +47,17 @@ struct CompactProjection {
     }
 
     [[NO_INLINE_ATTR]]
+    constexpr void projectToScreenInto(Vec3<FPSize>& dst, const Vec3<FPSize>& v, const int viewportWidth, const int viewportHeight) const {
+        const FP invZ = FP::fromInt(1) / v.z;
+        const FP one = FP::fromInt(1);
+        const FP half = FP::fromFloat(0.5f);
+
+        dst.x = (((v.x * scaleX) * invZ) + one) * half * FP::fromInt(viewportWidth);
+        dst.y = (one - ((v.y * scaleY) * invZ)) * half * FP::fromInt(viewportHeight); // Flipped for +Y up
+        dst.z = ((v.z * zScale) + zOffset) * invZ;
+    }
+
+    [[NO_INLINE_ATTR]]
     constexpr Vec2<FPSize> projectToScreen2D(const Vec3<FPSize>& v, const int viewportWidth, const int viewportHeight) const {
         const FP invZ = FP::fromInt(1) / v.z;
         const FP one = FP::fromInt(1);

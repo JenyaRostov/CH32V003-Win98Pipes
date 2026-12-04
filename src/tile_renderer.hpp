@@ -12,14 +12,12 @@ class TileRenderer {
 
 public:
     TileRenderer(TileT& tileData, TileHelperT& tileHelperData,
-    //TileRenderer(
         const u32 tileLeft,
         const u32 tileTop,
         const u32 tileRight,
         const u32 tileBottom)
-        : tileData(tileData), tileHelperData(tileHelperData), tileLeft(tileLeft), tileTop(tileTop), tileRight(tileRight),
-        //: tileLeft(tileLeft), tileTop(tileTop), tileRight(tileRight),
-          tileBottom(tileBottom), tileWidth(tileRight - tileLeft), tileHeight(tileBottom - tileTop) {}
+        : tileData(tileData), tileHelperData(tileHelperData), tileLeft(tileLeft), tileTop(tileTop),
+           tileWidth(tileRight - tileLeft), tileHeight(tileBottom - tileTop) {}
 
     //TODO: empty the tileData
     void setMode(const TileRendererMode mode) {
@@ -68,6 +66,6 @@ private:
     }
     TileT& tileData;
     TileHelperT& tileHelperData; // stores 1 where pixel is fg for the working tile, 0 otherwise
-    u32 tileLeft, tileTop, tileRight, tileBottom, tileWidth, tileHeight;
+    u32 tileLeft, tileTop, tileWidth, tileHeight;
     TileRendererMode currentMode = TileRendererMode::FillingBG;
 };
