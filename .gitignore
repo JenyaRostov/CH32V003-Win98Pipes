@@ -7,4 +7,9 @@
 *.hex
 *.elf
 *.lst
+*.o
+*.su
+*.gch
 **/cmake-build-*/
+src/pipe_metadata_gen/
+**/win_renderer/
