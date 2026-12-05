@@ -39,12 +39,6 @@ public:
         PFIC_IPRR::setBit<Bit>();
     }
 
-    template <u8 PinIndex>
-    [[ALWAYS_INLINE_ATTR]]
-    static void clearFlagEXTI() {
-        //TODO: Move to Port, same to enableEXTI?
-        EXTI_INTFR::setBitDirect<PinIndex>();
-    }
     template <bool Enabled>
     [[ALWAYS_INLINE_ATTR]]
     static void enableEXTI() {

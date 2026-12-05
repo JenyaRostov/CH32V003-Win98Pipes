@@ -40,23 +40,24 @@ struct BitProxy {
     const u8 sizeInBits;
     const u8 position;
     const u32 value; // largest possible value
-    constexpr BitProxy(const u8 size, const u8 pos, const u32 val)
-        : sizeInBits(size), position(pos), value(val) {}
+    constexpr BitProxy(const u8 size, const u8 pos, const u32 val) : sizeInBits(size), position(pos), value(val) {}
 };
 [[ALWAYS_INLINE_ATTR]]
-static inline void compilerBarrier() {
+inline static void compilerBarrier() {
     __asm volatile("" ::: "memory");
 }
 
 [[ALWAYS_INLINE_ATTR]]
-static inline void nop() {
-    __asm volatile ("nop");
+inline static void nop() {
+    __asm volatile("nop");
 }
 
 [[NO_INLINE_ATTR]]
-constexpr static u32 fastISqrt(u32 n) {
+static constexpr u32 fastISqrt(u32 n) {
     u32 root = 0, bit = 1UL << 30;
-    while (bit > n) bit >>= 2;
+    while (bit > n) {
+        bit >>= 2;
+    }
     while (bit != 0) {
         if (n >= root + bit) {
             n -= root + bit;
@@ -72,8 +73,7 @@ constexpr static u32 fastISqrt(u32 n) {
 using UReg_32_ptr = volatile u32*;
 using UReg_16_ptr = volatile u16*;
 #define TO_REG(addr) reinterpret_cast<UReg_32_ptr>(addr)
-#define TO_REG_WITH_OFFSET(addr, offs, size) \
-    reinterpret_cast<UReg_##size##_ptr>(reinterpret_cast<u32>(addr) + offs)
+#define TO_REG_WITH_OFFSET(addr, offs, size) reinterpret_cast<UReg_##size##_ptr>(reinterpret_cast<u32>(addr) + offs)
 
 template <typename T>
 concept IsEnum = std::is_enum_v<T>;
@@ -100,18 +100,13 @@ concept IsValidBitStruct = requires {
     requires std::same_as<std::remove_cvref_t<decltype(T::position)>, u8>;
     requires std::same_as<std::remove_cvref_t<decltype(T::sizeInBits)>, u8>;
     requires std::unsigned_integral<decltype(T::value)>;
-
-
 };
 
 template <typename T>
-concept IsConstructibleValidBitStruct = requires
-{
+concept IsConstructibleValidBitStruct = requires {
     requires IsValidBitStruct<T>;
-    //constexpr Bit(const u8 pos)
     requires std::is_constructible_v<T, const u8>;
 
-    //constexpr Bit(const u8 pos, const bool val)
     requires std::is_constructible_v<T, const u8, const bool>;
 };
 
@@ -126,7 +121,7 @@ constexpr T getBitMask(const T sizeInBits) {
     return (1U << sizeInBits) - 1U;
 }
 
-//TODO: bitIf<false> result passed directly to setBits variant might do << 255. Need to do something about that!
+// TODO: bitIf<false> result passed directly to setBits variant might do << 255. Need to do something about that!
 template <bool Guard>
 constexpr Bit bitIf(const Bit bit) {
     if constexpr (Guard) {
@@ -138,14 +133,13 @@ template <auto Bit, bool Guard>
     requires(IsValidBitStruct<decltype(Bit)>)
 constexpr auto bitIf() {
     if constexpr (Guard) {
-        return BitProxy<typename decltype(Bit)::SentinelType>{Bit.sizeInBits, Bit.position,
-                                                              Bit.value};
+        return BitProxy<typename decltype(Bit)::SentinelType>{Bit.sizeInBits, Bit.position, Bit.value};
     } else {
         return BitProxy<typename decltype(Bit)::SentinelType>{1, 255, 0};
     }
 }
 
-//Concats a pack of Bits into a tuple (to be later passed to setBits variants)
+// Concats a pack of Bits into a tuple (to be later passed to setBits variants)
 template <auto... Bits>
     requires(IsValidBitStruct<decltype(Bits)> && ...)
 constexpr auto concatBits() {
@@ -153,14 +147,10 @@ constexpr auto concatBits() {
         if constexpr (sizeof...(Bits) == 0)
             return true;
         else
-            return (std::is_same_v<std::tuple_element_t<0, std::tuple<decltype(Bits)...>>,
-                                   decltype(Bits)> &&
-                    ...);
+            return (std::is_same_v<std::tuple_element_t<0, std::tuple<decltype(Bits)...>>, decltype(Bits)> && ...);
     }();
 
-    static_assert(
-        allSame,
-        "All passed bits must either come from the same register or be raw Bit{} instantiations.");
+    static_assert(allSame, "All passed bits must either come from the same register or be raw Bit{} instantiations.");
 
     using CommonType = std::common_type_t<decltype(Bits)...>;
 
@@ -193,9 +183,9 @@ constexpr auto concatBits() {
     }(std::make_index_sequence<matchCount>{});
 }
 template <typename T, auto... Bits>
-    requires (std::unsigned_integral<T> && (IsValidBitStruct<decltype(Bits)> && ...))
+    requires(std::unsigned_integral<T> && (IsValidBitStruct<decltype(Bits)> && ...))
 [[RELEASE_INLINE_ATTR]]
-constexpr inline static T collapseBits() {
+inline static constexpr T collapseBits() {
     if constexpr (sizeof...(Bits) == 0) {
         return 0;
     }
@@ -219,7 +209,6 @@ concept IsBitTuple = IsTupleLike<T> && []() {
     return all_elements_satisfy<PureT>(std::make_index_sequence<N>{});
 }();
 
-
 template <typename Period = std::ratio<1>>
 struct StructuralDuration {
     uint32_t ticks;
@@ -234,111 +223,100 @@ struct StructuralDuration {
     }
 };
 
-
 // same_as<void, typename Args::SentinelType> acts as an escape hatch when we want to pass raw Bit{}
 // (for example when dealing with interrupt flags registers.)
-#define SET_BITS_FUNC(className, addr)                                               \
-    template <IsValidBitStruct... Args>                                              \
-    [[RELEASE_INLINE_ATTR]]                                                          \
-    static inline void setBitsRMW(const Args... rest)                                \
-        requires((std::same_as<typename Args::SentinelType, ParentType> ||           \
-                  std::same_as<void, typename Args::SentinelType>) &&                \
-                 ...)                                                                \
-    {                                                                                \
-        if constexpr (sizeof...(rest) == 0) {                                        \
-            return;                                                                  \
-        } else {                                                                     \
-            RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr)); \
-            const StorageType mask =                                                 \
-                ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...); \
-            const StorageType values =                                               \
-                ((static_cast<StorageType>(rest.value) << rest.position) | ...);     \
-            *reg = (*reg & ~mask) | values;                                          \
-        }                                                                            \
-    }                                                                                \
-    template <IsBitTuple Tuple>                                                      \
-    [[RELEASE_INLINE_ATTR]]                                                          \
-    static inline void setBitsRMW(const Tuple tuple) {                               \
-        std::apply([](auto&&... args) { setBitsRMW(args...); }, tuple);              \
+#define SET_BITS_FUNC(className, addr)                                                                                              \
+    template <IsValidBitStruct... Args>                                                                                             \
+    [[RELEASE_INLINE_ATTR]]                                                                                                         \
+    static inline void setBitsRMW(const Args... rest)                                                                               \
+        requires((std::same_as<typename Args::SentinelType, ParentType> || std::same_as<void, typename Args::SentinelType>) && ...) \
+    {                                                                                                                               \
+        if constexpr (sizeof...(rest) == 0) {                                                                                       \
+            return;                                                                                                                 \
+        } else {                                                                                                                    \
+            RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                                                \
+            const StorageType mask = ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...);                           \
+            const StorageType values = ((static_cast<StorageType>(rest.value) << rest.position) | ...);                             \
+            *reg = (*reg & ~mask) | values;                                                                                         \
+        }                                                                                                                           \
+    }                                                                                                                               \
+    template <IsBitTuple Tuple>                                                                                                     \
+    [[RELEASE_INLINE_ATTR]]                                                                                                         \
+    static inline void setBitsRMW(const Tuple tuple) {                                                                              \
+        std::apply([](auto&&... args) { setBitsRMW(args...); }, tuple);                                                             \
     }
 
-#define ADDRESSLESS_SET_BITS_FUNC(className)                                             \
-    template <IsValidBitStruct... Args>                                                  \
-    [[RELEASE_INLINE_ATTR]]                                                              \
-    static inline void setBitsRMW(const Args... rest)                                    \
-        requires((std::same_as<typename Args::SentinelType, ParentType> ||               \
-                  std::same_as<void, typename Args::SentinelType>) &&                    \
-                 ...)                                                                    \
-    {                                                                                    \
-        if constexpr (sizeof...(rest) == 0) {                                            \
-            return;                                                                      \
-        } else {                                                                         \
-            RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr)); \
-            const StorageType mask =                                                     \
-                ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...);     \
-            const StorageType values =                                                   \
-                ((static_cast<StorageType>(rest.value) << rest.position) | ...);         \
-            *reg = (*reg & ~mask) | values;                                              \
-        }                                                                                \
-    }                                                                                    \
-    template <IsBitTuple Tuple>                                                          \
-    [[RELEASE_INLINE_ATTR]]                                                              \
-    static inline void setBitsRMW(const Tuple tuple) {                                   \
-        std::apply([](auto&&... args) { setBitsRMW(args...); }, tuple);                  \
+#define ADDRESSLESS_SET_BITS_FUNC(className)                                                                                        \
+    template <IsValidBitStruct... Args>                                                                                             \
+    [[RELEASE_INLINE_ATTR]]                                                                                                         \
+    static inline void setBitsRMW(const Args... rest)                                                                               \
+        requires((std::same_as<typename Args::SentinelType, ParentType> || std::same_as<void, typename Args::SentinelType>) && ...) \
+    {                                                                                                                               \
+        if constexpr (sizeof...(rest) == 0) {                                                                                       \
+            return;                                                                                                                 \
+        } else {                                                                                                                    \
+            RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));                                            \
+            const StorageType mask = ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...);                           \
+            const StorageType values = ((static_cast<StorageType>(rest.value) << rest.position) | ...);                             \
+            *reg = (*reg & ~mask) | values;                                                                                         \
+        }                                                                                                                           \
+    }                                                                                                                               \
+    template <IsBitTuple Tuple>                                                                                                     \
+    [[RELEASE_INLINE_ATTR]]                                                                                                         \
+    static inline void setBitsRMW(const Tuple tuple) {                                                                              \
+        std::apply([](auto&&... args) { setBitsRMW(args...); }, tuple);                                                             \
     }
 
-#define SET_BITS_FUNC_DIRECT(className, addr)                                        \
-    template <IsValidBitStruct... Args>                                              \
-    [[RELEASE_INLINE_ATTR]]                                                          \
-    static inline void setBitsDirect(const Args... rest) {                           \
-        if constexpr (sizeof...(rest) == 0) {                                        \
-            return;                                                                  \
-        }                                                                            \
-        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));     \
-        const StorageType values =                                                   \
-            ((static_cast<StorageType>(rest.value) << rest.position) | ...);         \
-        *reg = values;                                                               \
-    }                                                                                \
-    template <IsValidBitStruct Bit>                                                  \
-    [[RELEASE_INLINE_ATTR]]                                                          \
-    static inline void setBitDirect() {                                              \
-        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));     \
-        const StorageType values = ((static_cast<StorageType>(1) << Bit::position)); \
-        *reg = values;                                                               \
-    }                                                                                \
-    template <u8 Bit>                                                                \
-    [[RELEASE_INLINE_ATTR]]                                                          \
-    static inline void setBitDirect() {                                              \
-        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));     \
-        const StorageType values = ((static_cast<StorageType>(1) << Bit));           \
-        *reg = values;                                                               \
+#define SET_BITS_FUNC_DIRECT(className, addr)                                                       \
+    template <IsValidBitStruct... Args>                                                             \
+    [[RELEASE_INLINE_ATTR]]                                                                         \
+    static inline void setBitsDirect(const Args... rest) {                                          \
+        if constexpr (sizeof...(rest) == 0) {                                                       \
+            return;                                                                                 \
+        }                                                                                           \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                    \
+        const StorageType values = ((static_cast<StorageType>(rest.value) << rest.position) | ...); \
+        *reg = values;                                                                              \
+    }                                                                                               \
+    template <IsValidBitStruct Bit>                                                                 \
+    [[RELEASE_INLINE_ATTR]]                                                                         \
+    static inline void setBitDirect() {                                                             \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                    \
+        const StorageType values = ((static_cast<StorageType>(1) << Bit::position));                \
+        *reg = values;                                                                              \
+    }                                                                                               \
+    template <u8 Bit>                                                                               \
+    [[RELEASE_INLINE_ATTR]]                                                                         \
+    static inline void setBitDirect() {                                                             \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                    \
+        const StorageType values = ((static_cast<StorageType>(1) << Bit));                          \
+        *reg = values;                                                                              \
     }
 
-#define ADDRESSLESS_SET_BITS_FUNC_DIRECT(className)                                  \
-    template <IsValidBitStruct... Args>                                              \
-    [[RELEASE_INLINE_ATTR]]                                                          \
-    static inline void setBitsDirect(const Args... rest) {                           \
-        if constexpr (sizeof...(rest) == 0) {                                        \
-            return;                                                                  \
-        }                                                                            \
-        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr)); \
-        const StorageType values =                                                   \
-            ((static_cast<StorageType>(rest.value) << rest.position) | ...);         \
-        *reg = values;                                                               \
-    }                                                                                \
-    template <IsValidBitStruct Bit>                                                  \
-    [[RELEASE_INLINE_ATTR]]                                                          \
-    static inline void setBitDirect() {                                              \
-        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr)); \
-        const StorageType values = ((static_cast<StorageType>(1) << Bit::position)); \
-        *reg = values;                                                               \
-    }                                                                                \
-    template <u8 Bit>                                                                \
-    [[RELEASE_INLINE_ATTR]]                                                          \
-    static inline void setBitDirect() {                                              \
-        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr)); \
-        const StorageType values = ((static_cast<StorageType>(1) << Bit));           \
-        *reg = values;                                                               \
+#define ADDRESSLESS_SET_BITS_FUNC_DIRECT(className)                                                 \
+    template <IsValidBitStruct... Args>                                                             \
+    [[RELEASE_INLINE_ATTR]]                                                                         \
+    static inline void setBitsDirect(const Args... rest) {                                          \
+        if constexpr (sizeof...(rest) == 0) {                                                       \
+            return;                                                                                 \
+        }                                                                                           \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));                \
+        const StorageType values = ((static_cast<StorageType>(rest.value) << rest.position) | ...); \
+        *reg = values;                                                                              \
+    }                                                                                               \
+    template <IsValidBitStruct Bit>                                                                 \
+    [[RELEASE_INLINE_ATTR]]                                                                         \
+    static inline void setBitDirect() {                                                             \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));                \
+        const StorageType values = ((static_cast<StorageType>(1) << Bit::position));                \
+        *reg = values;                                                                              \
+    }                                                                                               \
+    template <u8 Bit>                                                                               \
+    [[RELEASE_INLINE_ATTR]]                                                                         \
+    static inline void setBitDirect() {                                                             \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));                \
+        const StorageType values = ((static_cast<StorageType>(1) << Bit));                          \
+        *reg = values;                                                                              \
     }
 
 #define SET_BIT_MULTIBIT_REGISTER_FUNC(className, multibitBaseAddr)            \
@@ -372,76 +350,73 @@ struct StructuralDuration {
         *reg = values;                                                         \
     }
 
-#define GET_BITS_FUNC(className, addr)                                                          \
-    template <IsValidBitStruct... Args>                                                         \
-    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
-    static inline StorageType getBits(const Args... rest) {                                     \
-                                                                                                \
-        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                \
-        const StorageType mask =                                                                \
-            ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...);                \
-        return *reg & mask;                                                                     \
-    }                                                                                           \
-    template <IsValidBitStruct Bit>                                                             \
-    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
-    static inline StorageType getBit() {                                                        \
-        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                \
-        const StorageType mask = ((getBitMask<StorageType>(Bit::sizeInBits) << Bit::position)); \
-        return (*reg & mask) >> Bit::position;                                                  \
-    }                                                                                           \
-    template <u8 Bit>                                                                           \
-    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
-    static inline StorageType getBit() {                                                        \
-        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                \
-        const StorageType mask = ((getBitMask<StorageType>(1) << Bit));                         \
-        return *reg & mask;                                                                     \
+#define GET_BITS_FUNC(className, addr)                                                                \
+    template <IsValidBitStruct... Args>                                                               \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                             \
+    static inline StorageType getBits(const Args... rest) {                                           \
+                                                                                                      \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                      \
+        const StorageType mask = ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...); \
+        return *reg & mask;                                                                           \
+    }                                                                                                 \
+    template <IsValidBitStruct Bit>                                                                   \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                             \
+    static inline StorageType getBit() {                                                              \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                      \
+        const StorageType mask = ((getBitMask<StorageType>(Bit::sizeInBits) << Bit::position));       \
+        return (*reg & mask) >> Bit::position;                                                        \
+    }                                                                                                 \
+    template <u8 Bit>                                                                                 \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                             \
+    static inline StorageType getBit() {                                                              \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(addr));                      \
+        const StorageType mask = ((getBitMask<StorageType>(1) << Bit));                               \
+        return *reg & mask;                                                                           \
     }
 
-#define SNAPSHOTTABLE_GET_BITS_FUNC()                                                           \
-    template <IsValidBitStruct... Args>                                                         \
-    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
-    inline StorageType snapshotGetBits(const Args... rest) {                                    \
-                                                                                                \
-        const StorageType mask =                                                                \
-            ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...);                \
-        return snapshotValue & mask;                                                            \
-    }                                                                                           \
-    template <IsValidBitStruct Bit>                                                             \
-    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
-    inline StorageType snapshotGetBit() {                                                       \
-        const StorageType mask = ((getBitMask<StorageType>(Bit::sizeInBits) << Bit::position)); \
-        return (snapshotValue & mask) >> Bit::position;                                         \
-    }                                                                                           \
-    template <u8 Bit>                                                                           \
-    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
-    inline StorageType snapshotGetBit() {                                                       \
-        const StorageType mask = ((getBitMask<StorageType>(1) << Bit));                         \
-        return snapshotValue & mask;                                                            \
+#define SNAPSHOTTABLE_GET_BITS_FUNC()                                                                 \
+    template <IsValidBitStruct... Args>                                                               \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                             \
+    inline StorageType snapshotGetBits(const Args... rest) {                                          \
+                                                                                                      \
+        const StorageType mask = ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...); \
+        return snapshotValue & mask;                                                                  \
+    }                                                                                                 \
+    template <IsValidBitStruct Bit>                                                                   \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                             \
+    inline StorageType snapshotGetBit() {                                                             \
+        const StorageType mask = ((getBitMask<StorageType>(Bit::sizeInBits) << Bit::position));       \
+        return (snapshotValue & mask) >> Bit::position;                                               \
+    }                                                                                                 \
+    template <u8 Bit>                                                                                 \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                             \
+    inline StorageType snapshotGetBit() {                                                             \
+        const StorageType mask = ((getBitMask<StorageType>(1) << Bit));                               \
+        return snapshotValue & mask;                                                                  \
     }
 
-#define ADDRESSLESS_GET_BITS_FUNC(className)                                                    \
-    template <IsValidBitStruct... Args>                                                         \
-    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
-    static inline StorageType getBits(const Args... rest) {                                     \
-                                                                                                \
-        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));            \
-        const StorageType mask =                                                                \
-            ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...);                \
-        return *reg & mask;                                                                     \
-    }                                                                                           \
-    template <IsValidBitStruct Bit>                                                             \
-    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
-    static inline StorageType getBit() {                                                        \
-        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));            \
-        const StorageType mask = ((getBitMask<StorageType>(Bit::sizeInBits) << Bit::position)); \
-        return (*reg & mask) >> Bit::position;                                                  \
-    }                                                                                           \
-    template <u8 Bit>                                                                           \
-    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                       \
-    static inline StorageType getBit() {                                                        \
-        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));            \
-        const StorageType mask = ((getBitMask<StorageType>(1) << Bit));                         \
-        return *reg & mask;                                                                     \
+#define ADDRESSLESS_GET_BITS_FUNC(className)                                                          \
+    template <IsValidBitStruct... Args>                                                               \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                             \
+    static inline StorageType getBits(const Args... rest) {                                           \
+                                                                                                      \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));                  \
+        const StorageType mask = ((getBitMask<StorageType>(rest.sizeInBits) << rest.position) | ...); \
+        return *reg & mask;                                                                           \
+    }                                                                                                 \
+    template <IsValidBitStruct Bit>                                                                   \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                             \
+    static inline StorageType getBit() {                                                              \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));                  \
+        const StorageType mask = ((getBitMask<StorageType>(Bit::sizeInBits) << Bit::position));       \
+        return (*reg & mask) >> Bit::position;                                                        \
+    }                                                                                                 \
+    template <u8 Bit>                                                                                 \
+    [[RELEASE_INLINE_ATTR]] [[nodiscard]]                                                             \
+    static inline StorageType getBit() {                                                              \
+        RegisterPointerType reg = (reinterpret_cast<RegisterPointerType>(BaseAddr));                  \
+        const StorageType mask = ((getBitMask<StorageType>(1) << Bit));                               \
+        return *reg & mask;                                                                           \
     }
 
 #define GET_BIT_MULTIBIT_REGISTER_FUNC(className, multibitBaseAddr)            \

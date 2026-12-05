@@ -2,9 +2,7 @@
 #include "utils.hpp"
 class Random {
 public:
-    static void setSeed(const u32 newSeed) {
-        seed = newSeed;
-    }
+    static void setSeed(const u32 newSeed) { seed = newSeed; }
 
     static u32 next() {
         uint32_t z = (seed += 0x6D2B79F5UL);
@@ -25,6 +23,7 @@ public:
     static u32 index(const u32 N) {
         return ((next() >> 16) * N) >> 16;
     }
+
 private:
-    static inline u32 seed;
+    inline static u32 seed;
 };

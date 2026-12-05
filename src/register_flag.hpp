@@ -1,7 +1,7 @@
 ﻿#pragma once
-#include <limits>
-#include <concepts>
 #include "utils.hpp"
+#include <concepts>
+#include <limits>
 
 template <typename Register>
 concept IsValidDirectAndSelfRegisterType = requires {
@@ -11,8 +11,7 @@ concept IsValidDirectAndSelfRegisterType = requires {
 };
 
 enum class RegisterClearOperation { W0C, W1C };
-template <IsValidDirectAndSelfRegisterType Register, typename EnumOrBitIndex, typename Storage,
-          RegisterClearOperation ClearOperation>
+template <IsValidDirectAndSelfRegisterType Register, typename EnumOrBitIndex, typename Storage, RegisterClearOperation ClearOperation>
     requires std::unsigned_integral<Storage>
 class RegisterFlag {
 public:
@@ -25,9 +24,7 @@ public:
         }
     }
 
-    ~RegisterFlag() {
-        *Register::self() = currentFlags;
-    }
+    ~RegisterFlag() { *Register::self() = currentFlags; }
 
     RegisterFlag(const RegisterFlag&) = delete;
     RegisterFlag(RegisterFlag&&) = delete;

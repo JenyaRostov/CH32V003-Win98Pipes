@@ -40,7 +40,7 @@
 
 #define DEFINE_ENUM_BACKING_CLASS(name) using EnumBackingType = name##Enums;
 
-#define DEFINE_ADDRESSLESS_ENUM_BACKED_BIT(name, pos, backingType, _sizeInBits, enumName)                   \
+#define DEFINE_ADDRESSLESS_ENUM_BACKED_BIT(name, pos, backingType, _sizeInBits, enumName)       \
     struct name {                                                                               \
         using SentinelType = ParentType;                                                        \
         static constexpr u8 position = pos;                                                     \
@@ -50,22 +50,20 @@
         constexpr name(EnumBackingType::enumName val) : value(static_cast<backingType>(val)) {} \
     };
 
-#define DEFINE_ENUM_BACKED_BIT(name, pos, backingType, _sizeInBits, enumName)                   \
-    struct name {                                                                               \
-        using SentinelType = ParentType;                                                        \
-        static constexpr u8 position = pos;                                                     \
-        static constexpr u8 sizeInBits = _sizeInBits;                                           \
-        backingType value = {};                                                                 \
-        constexpr name() = delete;                                                              \
+#define DEFINE_ENUM_BACKED_BIT(name, pos, backingType, _sizeInBits, enumName)  \
+    struct name {                                                              \
+        using SentinelType = ParentType;                                       \
+        static constexpr u8 position = pos;                                    \
+        static constexpr u8 sizeInBits = _sizeInBits;                          \
+        backingType value = {};                                                \
+        constexpr name() = delete;                                             \
         constexpr name(enumName val) : value(static_cast<backingType>(val)) {} \
     };
 
-#define DEFINE_SELF(addr)                                                                  \
-    [[ALWAYS_INLINE_ATTR]] static inline RegisterPointerType self() {                      \
-        return reinterpret_cast<RegisterPointerType>(addr);                                \
-    }                                                                                      \
-    [[ALWAYS_INLINE_ATTR]] static inline StorageType value() { return *self(); }           \
-    [[ALWAYS_INLINE_ATTR]] static inline void setValue(StorageType val) { *self() = val; } \
+#define DEFINE_SELF(addr)                                                                                                   \
+    [[ALWAYS_INLINE_ATTR]] static inline RegisterPointerType self() { return reinterpret_cast<RegisterPointerType>(addr); } \
+    [[ALWAYS_INLINE_ATTR]] static inline StorageType value() { return *self(); }                                            \
+    [[ALWAYS_INLINE_ATTR]] static inline void setValue(StorageType val) { *self() = val; }                                  \
     static constexpr u32 Addr = addr;
 
 #define DEFINE_SNAPSHOTTABLE_SELF(regType, addr)                                               \
@@ -76,10 +74,8 @@ private:                                                                        
     regType(StorageType value) : snapshotValue(value) {}                                       \
     StorageType snapshotValue;
 
-#define ADDRESSLESS_DEFINE_SELF()                                     \
-    [[ALWAYS_INLINE_ATTR]] static inline RegisterPointerType self() { \
-        return reinterpret_cast<RegisterPointerType>(BaseAddr);       \
-    }                                                                 \
+#define ADDRESSLESS_DEFINE_SELF()                                                                                               \
+    [[ALWAYS_INLINE_ATTR]] static inline RegisterPointerType self() { return reinterpret_cast<RegisterPointerType>(BaseAddr); } \
     [[ALWAYS_INLINE_ATTR]] static inline StorageType value() { return *self(); }
 
 // Assumes sequential register placement
@@ -110,12 +106,7 @@ struct CLOCK_CTRL {
 };
 
 struct RCC_CFGR0 {
-    enum class ADCPrescaler : u8 {
-        Div2 = 0b000'00,
-        Div4 = 0b010'00,
-        Div6 = 0b100'00,
-        Div8 = 0b110'00
-    };
+    enum class ADCPrescaler : u8 { Div2 = 0b000'00, Div4 = 0b010'00, Div6 = 0b100'00, Div8 = 0b110'00 };
     SIZE(32)
     DEFINE_METADATA(RCC_CFGR0, 0x40021004)
 
@@ -400,7 +391,8 @@ ADDRESSLESS_REGISTER(
      enum class MemoryAddressWidth : u8{Bits8 = 0b00, Bits16 = 0b01, Bits32 = 0b10};
      enum class ChannelPriority : u8{Low = 0b00, Medium = 0b01, High = 0b10, VeryHigh = 0b11};
      enum class InterruptsEnabled : u8{Disabled = 0, Enabled = 1};
-     enum class TCIE : u8 {Disabled = 0, Enabled = 1};));
+     enum class TCIE : u8{Disabled = 0, Enabled = 1};)
+);
 
 ADDRESSLESS_REGISTER(
     DMA_CNTR,
@@ -408,7 +400,8 @@ ADDRESSLESS_REGISTER(
         SIZE(32)
         ADDRESSLESS_DEFINE_SELF()
     },
-    ());
+    ()
+);
 
 ADDRESSLESS_REGISTER(
     DMA_PADDR,
@@ -416,7 +409,8 @@ ADDRESSLESS_REGISTER(
         SIZE(32)
         ADDRESSLESS_DEFINE_SELF()
     },
-    ());
+    ()
+);
 
 ADDRESSLESS_REGISTER(
     DMA_MADDR,
@@ -424,7 +418,8 @@ ADDRESSLESS_REGISTER(
         SIZE(32)
         ADDRESSLESS_DEFINE_SELF()
     },
-    ());
+    ()
+);
 
 struct DMA_INTFR {
     SIZE(32)
@@ -480,16 +475,7 @@ struct SPI_STATR {
 
 struct ADC1_CTLR2 {
     SIZE(32)
-    enum class EXTSELVal : u8 {
-        TRGOTim1,
-        CC1Tim1,
-        CC2Tim1,
-        TRGOTim2,
-        CC1Tim2,
-        CC2Tim2,
-        PD3PC2Events,
-        SWSTART
-    };
+    enum class EXTSELVal : u8 { TRGOTim1, CC1Tim1, CC2Tim1, TRGOTim2, CC1Tim2, CC2Tim2, PD3PC2Events, SWSTART };
     DEFINE_METADATA(ADC1_CTLR2, 0x40012408)
     DEFINE_BIT(ADON, 0, u8, 1)
     DEFINE_BIT(CAL, 2, u8, 1)

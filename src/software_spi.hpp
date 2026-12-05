@@ -1,11 +1,11 @@
 ﻿#pragma once
+#include "clock.hpp"
+#include "global_interrupt_guard.hpp"
 #include "pin.hpp"
 #include "port.hpp"
 #include "utils.hpp"
-#include "clock.hpp"
-#include "global_interrupt_guard.hpp"
 #include <chrono>
-//These options are software spi specific.
+// These options are software spi specific.
 struct SoftwareSPIConfig {
     Pin SCLK;
     Pin MOSI;
@@ -13,14 +13,15 @@ struct SoftwareSPIConfig {
     Pin CS;
     u32 ClockSpeedHz;
 };
-//Mostly for learning SPI
-//TODO: Slave mode
-template <SoftwareSPIConfig Config, StructuralDuration<std::micro> ChipSelectSetupTime, StructuralDuration<std::micro> ChipSelectHoldTime,
-InterruptSafetyPolicy InterruptPolicy>
+// Mostly for learning SPI. Does not support slave mode AND is write-only
+template <
+    SoftwareSPIConfig Config,
+    StructuralDuration<std::micro> ChipSelectSetupTime,
+    StructuralDuration<std::micro> ChipSelectHoldTime,
+    InterruptSafetyPolicy InterruptPolicy>
 class SoftwareSPI {
 public:
     static void setup() {
-        //TODO: Slave mode
         CSPort.setPinsConfig(PinConfig(PinMode::Output2Mhz, PinCnf::UniversalPushPullOutput, true, Config.CS));
 
         SCLKPort.setPinsConfig(PinConfig(PinMode::Output30MHz, PinCnf::UniversalPushPullOutput, false, Config.SCLK));
@@ -38,7 +39,7 @@ public:
         Clock::sleepBusy(ChipSelectHoldTime.ticks);
         CSPort.setPinsAtomic(Config.CS);
     }
-    //Blocking, two way transfer
+    // Blocking, two-way transfer
     static u8 transfer(const u8 data) {
         auto guard = getInterruptGuard<InterruptPolicy>();
         for (int i = 7; i >= 0; i--) {
@@ -50,7 +51,7 @@ public:
             }
             sleepForHalfCycle();
             SCLKPort.setPinsAtomic(Config.SCLK);
-            //TODO: MISO
+            // TODO: MISO
             const u8 misoBit = MISOPort.template readPinValue<Config.MISO>();
             sleepForHalfCycle();
             SCLKPort.resetPinsAtomic(Config.SCLK);
@@ -59,9 +60,8 @@ public:
     }
 
 private:
-
     static void sleepForHalfCycle() {
-        //TODO: Nanosecond support
+        // TODO: Nanosecond support
         Clock::sleepBusy(HalfCycleUs);
     }
 

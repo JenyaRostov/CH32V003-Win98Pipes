@@ -1,28 +1,24 @@
 ﻿#pragma once
 #include "utils.hpp"
-enum class TileRendererMode {
-    FillingBG,
-    FillingFG,
-    FillingWork
-};
-template <u32 ViewportWidth, u32 ViewportHeight, u32 TileArea, typename ScreensaverT>
+enum class TileRendererMode { FillingBG, FillingFG, FillingWork };
+template <u32 TileArea>
 class TileRenderer {
     using TileT = std::array<u8, TileArea>;
     using TileHelperT = std::array<u8, TileArea / 8 + 1>;
 
 public:
-    TileRenderer(TileT& tileData, TileHelperT& tileHelperData,
+    TileRenderer(
+        TileT& tileData,
+        TileHelperT& tileHelperData,
         const u32 tileLeft,
         const u32 tileTop,
         const u32 tileRight,
-        const u32 tileBottom)
-        : tileData(tileData), tileHelperData(tileHelperData), tileLeft(tileLeft), tileTop(tileTop),
-           tileWidth(tileRight - tileLeft), tileHeight(tileBottom - tileTop) {}
+        const u32 tileBottom
+    )
+        : tileData(tileData), tileHelperData(tileHelperData), tileLeft(tileLeft), tileTop(tileTop), tileWidth(tileRight - tileLeft),
+          tileHeight(tileBottom - tileTop) {}
 
-    //TODO: empty the tileData
-    void setMode(const TileRendererMode mode) {
-        currentMode = mode;
-    }
+    void setMode(const TileRendererMode mode) { currentMode = mode; }
 
     [[NO_INLINE_ATTR]]
     constexpr void fill(const i32 x, const i32 y, const i32 count, const u8 color) {
@@ -44,7 +40,6 @@ public:
         const bool canFill = currentMode == TileRendererMode::FillingWork ? !isPixelFg(localX, localY) : true;
         if (canFill) {
             tileData[localY * tileWidth + localX] = color;
-            //ScreensaverT::workTile[localY * tileWidth + localX] = color;
         }
     }
 
@@ -54,7 +49,6 @@ private:
         const u32 actualArrIndex = rawArrIndex / 8;
         const u32 bitIndex = rawArrIndex % 8;
         return tileHelperData[actualArrIndex] & (1 << bitIndex);
-        //return ScreensaverT::workTileFgBgHelper[actualArrIndex] & (1 << bitIndex);
     }
 
     void setPixelFg(const u32 x, const u32 y) {
@@ -62,7 +56,6 @@ private:
         const u32 actualArrIndex = rawArrIndex / 8;
         const u32 bitIndex = rawArrIndex % 8;
         tileHelperData[actualArrIndex] |= (1 << bitIndex);
-        //ScreensaverT::workTileFgBgHelper[actualArrIndex] |= (1 << bitIndex);
     }
     TileT& tileData;
     TileHelperT& tileHelperData; // stores 1 where pixel is fg for the working tile, 0 otherwise

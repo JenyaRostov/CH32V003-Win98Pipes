@@ -7,16 +7,15 @@
 #include "port.hpp"
 #include "regs.hpp"
 #include <array>
-#include <cstdio>
 #include <cstring>
 
 template <typename T>
-concept CString = std::same_as<std::decay_t<T>, const char*> ||
-              std::same_as<std::decay_t<T>, char*>;
+concept CString = std::same_as<std::decay_t<T>, const char*> || std::same_as<std::decay_t<T>, char*>;
 
 template <Pin RXPin, Pin TXPin, u32 BufferSize, u32 BaudRate>
 class HardwareUART {
     using RXDMA = DMA<5>;
+
 public:
     [[RELEASE_INLINE_ATTR]]
     // unlike in SoftwareUART RXPin, TXPin are ignored and only kept for
@@ -24,23 +23,19 @@ public:
     // AFIO must be enabled.
     static void setup() {
         // no support for remapping atm
-        Port::PD.setPinsConfig(PinConfig(PinMode::Input, PinCnf::FloatingInput, false, Pin::PD_6),
-                               PinConfig(PinMode::Output30MHz,
-                                         PinCnf::AlternativeFunctionPushPullOutput, false,
-                                         Pin::PD_5));
+        Port::PD.setPinsConfig(
+            PinConfig(PinMode::Input, PinCnf::FloatingInput, false, Pin::PD_6),
+            PinConfig(PinMode::Output30MHz, PinCnf::AlternativeFunctionPushPullOutput, false, Pin::PD_5)
+        );
         Peripheral<USART1Peripheral>::enableClock<true>();
         Peripheral<USART1Peripheral>::reset();
 
         Ctrl1::setBitsRMW(Ctrl1::USARTEnable{true});
-        Ctrl1::setBitsRMW(Ctrl1::ReceiverEnable{true}, Ctrl1::TransmitterEnable{true},
-                          Ctrl1::TXEmptyInterruptEnable{true});
+        Ctrl1::setBitsRMW(Ctrl1::ReceiverEnable{true}, Ctrl1::TransmitterEnable{true}, Ctrl1::TXEmptyInterruptEnable{true});
         Ctrl3::setBitsRMW(Ctrl3::DMARXEnable{true}, Ctrl3::DMATXEnable{false});
 
         const u32 clock = Clock::getClockFrequency();
 
-        // TODO: Convert to FixedPointUnit class (Q24/8, etc)
-        // usartdiv = clockFreq / BaudRate * 16
-        //TODO: Move BRR before USART enable?
         const u32 usartDivX16 = (clock + (BaudRate / 2)) / BaudRate;
 
         u32 intPart = usartDivX16 / 16;
@@ -51,25 +46,33 @@ public:
             intPart += 1;
         }
 
-        USART_BRR::setBitsDirect(USART_BRR::DIVFraction{fraction},
-                                 USART_BRR::DIVMantissa{static_cast<u16>(intPart)});
+        USART_BRR::setBitsDirect(USART_BRR::DIVFraction{fraction}, USART_BRR::DIVMantissa{static_cast<u16>(intPart)});
         // setup dma (RX uses channel 5). dma is not recommended for TX due to setup overhead and
         // such (its preferable use is streaming)
         RXDMA::configure(
-            DMA_CFGREnums::ChannelPriority::High, DMA_CFGREnums::MemoryAddressWidth::Bits8,
-            DMA_CFGREnums::PeripheralAddressWidth::Bits8, true, false, true,
-            DMA_CFGREnums::DataTransferDirection::FromPeripheral, static_cast<u16>(BufferSize),
-            reinterpret_cast<volatile void*>(USART_DATAR::Addr), rxBuffer.data(),
-            DMA_CFGREnums::InterruptsEnabled::Enabled, DMA_CFGREnums::TCIE::Enabled,
-            onDMAInterrupt);
+            DMA_CFGREnums::ChannelPriority::High,
+            DMA_CFGREnums::MemoryAddressWidth::Bits8,
+            DMA_CFGREnums::PeripheralAddressWidth::Bits8,
+            true,
+            false,
+            true,
+            DMA_CFGREnums::DataTransferDirection::FromPeripheral,
+            static_cast<u16>(BufferSize),
+            reinterpret_cast<volatile void*>(USART_DATAR::Addr),
+            rxBuffer.data(),
+            DMA_CFGREnums::InterruptsEnabled::Enabled,
+            DMA_CFGREnums::TCIE::Enabled,
+            onDMAInterrupt
+        );
 
         RXDMA::enable();
         Interrupts::enableInterrupt<PFIC_IENR::USART_ENABLE>(true);
     }
 
-    //interrupt-less version. should NEVER be used with the non-blocking one
+    // interrupt-less version. should NEVER be used with the non-blocking one
     static void sendByteBlocking(const u8 byte) {
-        while (!USART_STATR::getBit<USART_STATR::TXE>()){}
+        while (!USART_STATR::getBit<USART_STATR::TXE>()) {
+        }
         USART_DATAR::setValue(byte);
     }
 
@@ -122,7 +125,7 @@ public:
     [[NO_INLINE_ATTR]]
     static void sendStringsBlocking(const Strings... strings) {
         constexpr size_t size = sizeof...(Strings);
-        const std::array<const char*, size> arr{ static_cast<const char*>(strings)... };
+        const std::array<const char*, size> arr{static_cast<const char*>(strings)...};
         for (const char* str : arr) {
             while (*str) {
                 sendByteBlocking(*str);
@@ -170,9 +173,6 @@ public:
                 bytes += BufferSize;
                 return bytes;
             }
-            //TODO: Uncomment
-            //printf("Missed DMA rollover!\n"); // this shouldn't ever happen. tested at baud rate of
-                                              // 460800
         }
         return bytes;
     }
@@ -208,8 +208,10 @@ public:
     }
 
     static void waitForTC() {
-        while (!USART_STATR::getBit<USART_STATR::TC>()){}
+        while (!USART_STATR::getBit<USART_STATR::TC>()) {
+        }
     }
+
 private:
     using Ctrl1 = USART_CTLR1;
     using Ctrl3 = USART_CTLR3;
@@ -244,8 +246,7 @@ private:
         return temp;
     }
 
-    inline static MonotonicRingBuffer<BufferSize, OverflowPolicy::DropNew,
-                                      InterruptSafetyPolicy::Disabled, InterruptSafetyPolicy::Disabled>
+    inline static MonotonicRingBuffer<BufferSize, OverflowPolicy::DropNew, InterruptSafetyPolicy::Disabled, InterruptSafetyPolicy::Disabled>
         txBuffer;
     inline static volatile bool isTXIdle = true;
     inline static volatile u32 rxDMALoops;

@@ -1,12 +1,12 @@
 ﻿#pragma once
-//Scope that disables global interrupts (if they are enabled) and restores previous state on destruction
 #include "utils.hpp"
+// Scope that disables global interrupts (if they are enabled) and restores previous state on destruction
 class GlobalInterruptGuard {
 public:
     GlobalInterruptGuard() {
 #ifndef SIMULATOR
         interruptsWereEnabled = __isenabled_irq();
-        compilerBarrier(); //to prevent reorderings especially during inlining
+        compilerBarrier(); // to prevent reorderings especially during inlining
         if (interruptsWereEnabled) {
             __disable_irq();
         }
@@ -27,6 +27,7 @@ public:
     GlobalInterruptGuard(GlobalInterruptGuard&& other) = delete;
     GlobalInterruptGuard& operator=(const GlobalInterruptGuard& other) = delete;
     GlobalInterruptGuard& operator=(GlobalInterruptGuard&& other) = delete;
+
 private:
     bool interruptsWereEnabled;
 };
@@ -36,7 +37,7 @@ public:
     ManualGlobalInterruptGuard() {
 #ifndef SIMULATOR
         interruptsWereEnabled = __isenabled_irq();
-        compilerBarrier(); //to prevent reorderings especially during inlining
+        compilerBarrier(); // to prevent reorderings especially during inlining
         if (interruptsWereEnabled) {
             __disable_irq();
         }
@@ -57,6 +58,7 @@ public:
     ManualGlobalInterruptGuard(ManualGlobalInterruptGuard&& other) = delete;
     ManualGlobalInterruptGuard& operator=(const ManualGlobalInterruptGuard& other) = delete;
     ManualGlobalInterruptGuard& operator=(ManualGlobalInterruptGuard&& other) = delete;
+
 private:
     bool interruptsWereEnabled;
 };

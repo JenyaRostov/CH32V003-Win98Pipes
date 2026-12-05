@@ -1,11 +1,10 @@
 // ReSharper disable CppMemberFunctionMayBeStatic
 #pragma once
-#include "regs.hpp"
-#include "interrupts.hpp"
 #include "peripheral.hpp"
 #include "pin.hpp"
-#include "utils.hpp"
 #include "register_flag.hpp"
+#include "regs.hpp"
+#include "utils.hpp"
 
 #include <utility>
 
@@ -25,9 +24,7 @@ struct PinConfig {
         return (static_cast<u8>(mode) | (static_cast<u8>(conf) << 2u)) << (index * 4u);
     }
 
-    bool isOutput() const {
-        return mode != PinMode::Input;
-    }
+    bool isOutput() const { return mode != PinMode::Input; }
     PinConfig(const PinMode mode, const PinCnf conf, const bool inputPullUpOrOutputState, Pin pin)
         : mode(mode), conf(conf), inputPullUpOrOutputState(inputPullUpOrOutputState), index(static_cast<u8>(pin) & 0b11111) {}
     PinConfig(const PinMode mode, const PinCnf conf, const bool inputPullUpOrOutputState, const u8 pin)
@@ -62,11 +59,9 @@ private:
             *reinterpret_cast<UReg_32_ptr>(BaseAddr) = value;
 
             const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x0C, 16);
-            const auto inputPullUpMask =
-                ((1 << static_cast<PinConfig>(args).index) |
-                 ...);
-            const auto inputPullUpValues = ((((static_cast<PinConfig>(args).inputPullUpOrOutputState) << static_cast<PinConfig>(args).index) ) |
-                 ...);
+            const auto inputPullUpMask = ((1 << static_cast<PinConfig>(args).index) | ...);
+            const auto inputPullUpValues =
+                ((((static_cast<PinConfig>(args).inputPullUpOrOutputState) << static_cast<PinConfig>(args).index)) | ...);
             *reg = (*reg & ~inputPullUpMask) | inputPullUpValues;
         }
 
@@ -92,7 +87,7 @@ private:
             requires((OnlyNumbers<Pins> && ...) || (std::same_as<Pins, Pin> && ...))
         [[RELEASE_INLINE_ATTR]]
         void resetPinsAtomic(const Pins... args) const {
-            //same as above, but higher 16 bits of BSHR reg.
+            // same as above, but higher 16 bits of BSHR reg.
             const auto reg = TO_REG_WITH_OFFSET(BaseAddr, 0x14, 32);
 
             if constexpr ((std::same_as<Pins, Pin> && ...)) {
@@ -139,9 +134,7 @@ public:
     [[ALWAYS_INLINE_ATTR]]
     static void enableGPIO() {
 #ifndef SIMULATOR
-        PB2_CLOCK_ENABLE::setBitsRMW(PB2_CLOCK_ENABLE::PAEnable{true},
-                                     PB2_CLOCK_ENABLE::PCEnable{true},
-                                     PB2_CLOCK_ENABLE::PDEnable{true});
+        PB2_CLOCK_ENABLE::setBitsRMW(PB2_CLOCK_ENABLE::PAEnable{true}, PB2_CLOCK_ENABLE::PCEnable{true}, PB2_CLOCK_ENABLE::PDEnable{true});
 #endif
     }
 
@@ -160,8 +153,7 @@ public:
 
         if constexpr (Enabled) {
             port.setPinsExternalInterruptPort(pinIndex);
-            port.setPinsConfig(
-                PinConfig(PinMode::Input, PinCnf::WithPullUpAndPullDownModeInput, false, Pin));
+            port.setPinsConfig(PinConfig(PinMode::Input, PinCnf::WithPullUpAndPullDownModeInput, false, Pin));
 
             if constexpr (Trigger == ExternalInterruptTrigger::Falling) {
                 EXTI_FTENR::setBitsRMW(Bit(pinIndex, Enabled));
@@ -171,12 +163,17 @@ public:
                 EXTI_FTENR::setBitsRMW(Bit(pinIndex, Enabled));
                 EXTI_RTENR::setBitsRMW(Bit(pinIndex, Enabled));
             }
-            // TODO: override interrupt C definition
         }
         EXTI_INTENR::setBitsRMW(Bit(pinIndex, Enabled));
         if constexpr (!Enabled) {
-            Interrupts::clearFlagEXTI<Port::pinToIndex(Pin)>();
+            clearFlagEXTI<pinToIndex(Pin)>();
         }
+    }
+
+    template <u8 PinIndex>
+    [[ALWAYS_INLINE_ATTR]]
+    static void clearFlagEXTI() {
+        EXTI_INTFR::setBitDirect<PinIndex>();
     }
 
     template <Pin pin>
@@ -196,7 +193,5 @@ public:
 
     static constexpr u8 pinToIndex(const Pin pin) { return static_cast<u8>(pin) & 0b11111; }
 
-    static auto getEXTIInterruptFlag() {
-        return RegisterFlag<EXTI_INTFR, u8, u32, RegisterClearOperation::W1C>{};
-    }
+    static auto getEXTIInterruptFlag() { return RegisterFlag<EXTI_INTFR, u8, u32, RegisterClearOperation::W1C>{}; }
 };

@@ -10,7 +10,7 @@
 // TODO: Remapping support?
 // TODO: Mode
 // TODO: All the other things?
-//TODO: u16 mode?
+// TODO: u16 mode?
 template <
     SPI_CTRL1::BaudRate BaudRate,
     StructuralDuration<std::micro> ChipSelectSetupTime,
@@ -19,7 +19,6 @@ template <
 class HardwareSPI {
 public:
     static void setup() {
-        // TODO: Slave mode
         Port::PC.setPinsConfig(
             PinConfig(PinMode::Output30MHz, PinCnf::UniversalPushPullOutput, true, Pin::PC_1),            // CS
             PinConfig(PinMode::Output30MHz, PinCnf::AlternativeFunctionPushPullOutput, false, Pin::PC_5), // CLK
@@ -80,7 +79,7 @@ public:
         Port::PC.setPinsAtomic(Pin::PC_1);
         Clock::sleepBusy(ChipSelectHoldTime.ticks);
     }
-    // Blocking, two way transfer
+    // Blocking, two-way transfer
     static u8 transfer(const u8 data) {
         auto guard = getInterruptGuard<InterruptPolicy>();
         while (!SPI_STATR::getBits(SPI_STATR::TXE{})) {
@@ -95,11 +94,7 @@ public:
         return SPI_DATAR::value();
     }
 
-    enum class SPIOperationStatus {
-        Started,
-        Busy,
-        Finished
-    };
+    enum class SPIOperationStatus { Started, Busy, Finished };
 
     // DMA blocking transfer. Will return Busy if async operation is in flight
     static SPIOperationStatus transfer(const char* src, const char* dst, const u16 size) {
@@ -122,7 +117,6 @@ public:
         return SPIOperationStatus::Finished;
     }
 
-
     using Callback = void (*)();
     static SPIOperationStatus transferAsync(const char* src, const char* dst, const u16 size, const Callback callback) {
         {
@@ -141,10 +135,9 @@ public:
         return SPIOperationStatus::Started;
     }
 
-
 private:
-    static inline bool isAsyncOperationInFlight = false;
-    static inline Callback asyncOperationCallback = nullptr;
+    inline static bool isAsyncOperationInFlight = false;
+    inline static Callback asyncOperationCallback = nullptr;
     using Ctrl1 = SPI_CTRL1;
     using Ctrl2 = SPI_CTRL2;
     using TXDMA = DMA<3>;

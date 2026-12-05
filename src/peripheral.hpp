@@ -78,14 +78,14 @@ public:
         ResetRegister::setBitsDirect(ResetBit{false});
     }
 
-    //Enables the clock for a peripheral in the clock tree
+    // Enables the clock for a peripheral in the clock tree
     template <bool Enabled>
     static void enableClock() {
         ClockEnableRegister::setBitsRMW(ClockEnableBit{Enabled});
     }
 };
 
-//special cased since DMA does not have a reset register
+// special cased since DMA does not have a reset register
 template <>
 class Peripheral<DMAPeripheral> {
 private:

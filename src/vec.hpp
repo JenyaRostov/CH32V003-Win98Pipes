@@ -8,51 +8,27 @@ struct Vec3 {
     using FP = FixedPoint<FPSize>;
     FP x, y, z;
 
-    constexpr static Vec3 fromInts(int x, int y, int z) {
-        return Vec3{FP::fromInt(x), FP::fromInt(y), FP::fromInt(z)};
-    }
+    static constexpr Vec3 fromInts(int x, int y, int z) { return Vec3{FP::fromInt(x), FP::fromInt(y), FP::fromInt(z)}; }
 
-    constexpr static Vec3 fromFloats(float x, float y, float z) {
-        return Vec3{FP::fromFloat(x), FP::fromFloat(y), FP::fromFloat(z)};
-    }
+    static constexpr Vec3 fromFloats(float x, float y, float z) { return Vec3{FP::fromFloat(x), FP::fromFloat(y), FP::fromFloat(z)}; }
 
-    constexpr static Vec3 fromFPs(FP x, FP y, FP z) {
-        return Vec3{.x = x, .y = y, .z = z};
-    }
+    static constexpr Vec3 fromFPs(FP x, FP y, FP z) { return Vec3{.x = x, .y = y, .z = z}; }
 
-    constexpr static Vec3 fromVec2(const Vec2<FPSize> vec2) {
-        return Vec3{.x = vec2.x, .y = vec2.y, .z = FP::fromInt(0)};
-    }
+    static constexpr Vec3 fromVec2(const Vec2<FPSize> vec2) { return Vec3{.x = vec2.x, .y = vec2.y, .z = FP::fromInt(0)}; }
 
-    constexpr static Vec3 fromVec2(const Vec2<FPSize> vec2, const FP z) {
-        return Vec3{.x = vec2.x, .y = vec2.y, .z = z};
-    }
+    static constexpr Vec3 fromVec2(const Vec2<FPSize> vec2, const FP z) { return Vec3{.x = vec2.x, .y = vec2.y, .z = z}; }
 
-    constexpr static Vec3 fromVec2(const Vec2<FPSize> vec2, const float z) {
-        return Vec3{.x = vec2.x, .y = vec2.y, .z = FP::fromFloat(z)};
-    }
+    static constexpr Vec3 fromVec2(const Vec2<FPSize> vec2, const float z) { return Vec3{.x = vec2.x, .y = vec2.y, .z = FP::fromFloat(z)}; }
 
-    constexpr static Vec3 fromVec2(const Vec2<FPSize> vec2, const i32 z) {
-        return Vec3{.x = vec2.x, .y = vec2.y, .z = FP::fromInt(z)};
-    }
+    static constexpr Vec3 fromVec2(const Vec2<FPSize> vec2, const i32 z) { return Vec3{.x = vec2.x, .y = vec2.y, .z = FP::fromInt(z)}; }
 
+    constexpr Vec3 operator+(const Vec3 other) const { return {.x = x + other.x, .y = y + other.y, .z = z + other.z}; }
 
-    constexpr Vec3 operator+(const Vec3 other) const {
-        return {.x = x + other.x, .y = y + other.y, .z = z + other.z};
-    }
+    constexpr Vec3 operator-(const Vec3 other) const { return {.x = x - other.x, .y = y - other.y, .z = z - other.z}; }
 
-    constexpr Vec3 operator-(const Vec3 other) const {
-        return {.x = x - other.x, .y = y - other.y, .z = z - other.z};
-    }
+    constexpr Vec3 operator-() const { return {.x = -x, .y = -y, .z = -z}; }
 
-    constexpr Vec3 operator-() const {
-        return {.x = -x, .y = -y, .z = -z};
-    }
-
-
-    constexpr Vec3 operator*(const FP other) const {
-        return {.x = x * other, .y = y * other, .z = z * other};
-    }
+    constexpr Vec3 operator*(const FP other) const { return {.x = x * other, .y = y * other, .z = z * other}; }
 
     constexpr void operator*=(const FP other) {
         x *= other;
@@ -60,17 +36,10 @@ struct Vec3 {
         z *= other;
     }
 
-    //TODO: optimize this into FP bitshift
-    constexpr Vec3 operator/(const Vec3 other) const {
-        return {.x = x / other.x, .y = y / other.y, .z = z / other.z};
-    }
+    constexpr Vec3 operator/(const Vec3 other) const { return {.x = x / other.x, .y = y / other.y, .z = z / other.z}; }
 
-    //TODO: optimize this into FP bitshift
-    constexpr Vec3 operator/(const FP other) const {
-        return {.x = x / other, .y = y / other, .z = z / other};
-    }
+    constexpr Vec3 operator/(const FP other) const { return {.x = x / other, .y = y / other, .z = z / other}; }
 
-    //TODO: optimize this into FP bitshift
     constexpr Vec3 operator/(const i32 other) const {
         const FP fp = FP::fromInt(other);
         return {.x = x / fp, .y = y / fp, .z = z / fp};
@@ -102,14 +71,10 @@ struct Vec3 {
 
     [[NO_INLINE_ATTR]]
     constexpr Vec3 cross(const Vec3& other) const {
-        return {
-            .x = y * other.z - z * other.y,
-            .y = z * other.x - x * other.z,
-            .z = x * other.y - y * other.x
-        };
+        return {.x = y * other.z - z * other.y, .y = z * other.x - x * other.z, .z = x * other.y - y * other.x};
     }
 
-    //this assumes NO ALIASING
+    // this assumes NO ALIASING
     [[NO_INLINE_ATTR]]
     constexpr void crossInto(Vec3& __restrict dst, const Vec3& __restrict other) const {
         dst.x = y * other.z - z * other.y;
@@ -175,16 +140,12 @@ struct Vec3 {
         return copy;
     }
 
-    [[nodiscard]] constexpr FP length() const {
-        return lengthSquared().sqrt();
-    }
+    [[nodiscard]] constexpr FP length() const { return lengthSquared().sqrt(); }
 
-    [[nodiscard]] constexpr bool isZero() const {
-        return x == 0 && y == 0 && z == 0;
-    }
+    [[nodiscard]] constexpr bool isZero() const { return x == 0 && y == 0 && z == 0; }
 };
 
-template<typename T>
+template <typename T>
 struct IVec3;
 using PackedIVec3 = IVec3<i8>;
 using FastIVec3 = IVec3<i32>;
@@ -193,20 +154,12 @@ template <typename Storage>
 struct IVec3 {
     Storage x, y, z;
 
-    static constexpr IVec3 fromInts(const Storage x, const Storage y, const Storage z) {
-        return IVec3{.x = x, .y = y, .z = z};
-    }
+    static constexpr IVec3 fromInts(const Storage x, const Storage y, const Storage z) { return IVec3{.x = x, .y = y, .z = z}; }
 
-    constexpr FastIVec3 toFast() const {
-        return {.x = static_cast<i32>(x), .y = static_cast<i32>(y), .z = static_cast<i32>(z)};
-    }
+    constexpr FastIVec3 toFast() const { return {.x = static_cast<i32>(x), .y = static_cast<i32>(y), .z = static_cast<i32>(z)}; }
 
-    constexpr PackedIVec3 toPacked() const {
-        return {.x = static_cast<i8>(x), .y = static_cast<i8>(y), .z = static_cast<i8>(z)};
-    }
-    IVec3 operator+(const IVec3& other) const {
-        return {.x = x + other.x, .y = y + other.y, .z = z + other.z};
-    }
+    constexpr PackedIVec3 toPacked() const { return {.x = static_cast<i8>(x), .y = static_cast<i8>(y), .z = static_cast<i8>(z)}; }
+    IVec3 operator+(const IVec3& other) const { return {.x = x + other.x, .y = y + other.y, .z = z + other.z}; }
 
     void operator+=(const IVec3& other) {
         x += other.x;
@@ -214,49 +167,30 @@ struct IVec3 {
         z += other.z;
     }
 
-    IVec3 operator-(const IVec3& other) const {
-        return {.x = x - other.x, .y = y - other.y, .z = z - other.z};
-    }
+    IVec3 operator-(const IVec3& other) const { return {.x = x - other.x, .y = y - other.y, .z = z - other.z}; }
 
-    IVec3 operator-() const {
-        return {.x = -x, .y = -y, .z = -z};
-    }
+    IVec3 operator-() const { return {.x = -x, .y = -y, .z = -z}; }
 
-    IVec3 operator*(const Storage other) const {
-        return {.x = x * other, .y = y * other, .z = z * other};
-    }
+    IVec3 operator*(const Storage other) const { return {.x = x * other, .y = y * other, .z = z * other}; }
 
-    IVec3 operator/(const IVec3& other) const {
-        return {.x = x / other.x, .y = y / other.y, .z = z / other.z};
-    }
+    IVec3 operator/(const IVec3& other) const { return {.x = x / other.x, .y = y / other.y, .z = z / other.z}; }
 
-    IVec3 operator/(const Storage other) const {
-        return {.x = x / other, .y = y / other, .z = z / other};
-    }
+    IVec3 operator/(const Storage other) const { return {.x = x / other, .y = y / other, .z = z / other}; }
 
     constexpr auto operator<=>(const IVec3& other) const = default;
 
-    Storage dot(const IVec3& other) const {
-        return x * other.x + y * other.y + z * other.z;
-    }
+    Storage dot(const IVec3& other) const { return x * other.x + y * other.y + z * other.z; }
 
     IVec3 cross(const IVec3& other) const {
-        return {
-            .x = y * other.z - z * other.y,
-            .y = z * other.x - x * other.z,
-            .z = x * other.y - y * other.x
-        };
+        return {.x = y * other.z - z * other.y, .y = z * other.x - x * other.z, .z = x * other.y - y * other.x};
     }
 
-    IVec3 abs() const {
-        return {.x = std::abs(x), .y = std::abs(y), .z = std::abs(z)};
-    }
+    IVec3 abs() const { return {.x = std::abs(x), .y = std::abs(y), .z = std::abs(z)}; }
 
-    Storage lengthSquared() const {
-        return x * x + y * y + z * z;
-    }
+    Storage lengthSquared() const { return x * x + y * y + z * z; }
 
-    [[gnu::noinline]] IVec3 normalize() const {
+    [[NO_INLINE_ATTR]]
+    IVec3 normalize() const {
         i32 xRaw = x.raw();
         i32 yRaw = y.raw();
         i32 zRaw = z.raw();
@@ -281,9 +215,7 @@ struct IVec3 {
             zRaw >>= -shift;
         }
 
-        const u32 lenSq = static_cast<u32>(xRaw * xRaw) +
-                 static_cast<u32>(yRaw * yRaw) +
-                 static_cast<u32>(zRaw * zRaw);
+        const u32 lenSq = static_cast<u32>(xRaw * xRaw) + static_cast<u32>(yRaw * yRaw) + static_cast<u32>(zRaw * zRaw);
         const u32 len = fastISqrt(lenSq);
         const i32 ilen = static_cast<i32>(len);
         const i32 xNorm = (xRaw << 12) / ilen;
@@ -293,81 +225,49 @@ struct IVec3 {
         return {.x = xNorm, .y = yNorm, .z = zNorm};
     }
 
-    Storage length() const {
-        return fastISqrt(lengthSquared());
-    }
+    Storage length() const { return fastISqrt(lengthSquared()); }
 
-    bool isZero() const {
-        return x == 0 && y == 0 && z == 0;
-    }
+    bool isZero() const { return x == 0 && y == 0 && z == 0; }
 
-    constexpr static IVec3 unitX() { return {.x = 1, .y = 0, .z = 0}; }
-    constexpr static IVec3 unitY() { return {.x = 0, .y = 1, .z = 0}; }
-    constexpr static IVec3 unitZ() { return {.x = 0, .y = 0, .z = 1}; }
-    constexpr static IVec3 zero() { return {.x = 0, .y = 0, .z = 0}; }
+    static constexpr IVec3 unitX() { return {.x = 1, .y = 0, .z = 0}; }
+    static constexpr IVec3 unitY() { return {.x = 0, .y = 1, .z = 0}; }
+    static constexpr IVec3 unitZ() { return {.x = 0, .y = 0, .z = 1}; }
+    static constexpr IVec3 zero() { return {.x = 0, .y = 0, .z = 0}; }
 };
-
 
 template <u8 FPSize>
 struct Vec2 {
     using FP = FixedPoint<FPSize>;
     FP x, y;
 
-    static Vec2 fromInts(int x, int y) {
-        return Vec2{FP::fromInt(x), FP::fromInt(y)};
-    }
+    static Vec2 fromInts(int x, int y) { return Vec2{FP::fromInt(x), FP::fromInt(y)}; }
 
-    constexpr static Vec2 fromFPs(FP x, FP y) {
-        return Vec2{.x = x, .y = y};
-    }
+    static constexpr Vec2 fromFPs(FP x, FP y) { return Vec2{.x = x, .y = y}; }
 
-    constexpr Vec2 operator+(const Vec2 other) const {
-        return {.x = x + other.x, .y = y + other.y};
-    }
+    constexpr Vec2 operator+(const Vec2 other) const { return {.x = x + other.x, .y = y + other.y}; }
 
-    constexpr Vec2 operator-(const Vec2 other) const {
-        return {.x = x - other.x, .y = y - other.y};
-    }
+    constexpr Vec2 operator-(const Vec2 other) const { return {.x = x - other.x, .y = y - other.y}; }
 
-    constexpr Vec2 operator-() const {
-        return {.x = -x, .y = -y};
-    }
+    constexpr Vec2 operator-() const { return {.x = -x, .y = -y}; }
 
-    constexpr Vec2 operator*(const FP other) const {
-        return {.x = x * other, .y = y * other};
-    }
+    constexpr Vec2 operator*(const FP other) const { return {.x = x * other, .y = y * other}; }
 
-    //TODO: optimize this into FP bitshift
-    Vec2 operator/(const Vec2 other) const {
-        return {.x = x / other.x, .y = y / other.y};
-    }
+    Vec2 operator/(const Vec2 other) const { return {.x = x / other.x, .y = y / other.y}; }
 
-    //TODO: optimize this into FP bitshift
-    Vec2 operator/(const FP other) const {
-        return {.x = x / other, .y = y / other};
-    }
+    Vec2 operator/(const FP other) const { return {.x = x / other, .y = y / other}; }
 
-    //TODO: optimize this into FP bitshift
     Vec2 operator/(const i32 other) const {
         const FP fp = FP::fromInt(other);
         return {.x = x / fp, .y = y / fp};
     }
 
-    FP dot(const Vec2& other) const {
-        return x * other.x + y * other.y;
-    }
+    FP dot(const Vec2& other) const { return x * other.x + y * other.y; }
 
-    Vec2 abs() const {
-        return {.x = x.abs(), .y = y.abs()};
-    }
+    Vec2 abs() const { return {.x = x.abs(), .y = y.abs()}; }
 
-    FP cross(const Vec2& other) const {
-        return x * other.y - y * other.x;
-    }
+    FP cross(const Vec2& other) const { return x * other.y - y * other.x; }
 
-    FP lengthSquared() const {
-        return x * x + y * y;
-    }
+    FP lengthSquared() const { return x * x + y * y; }
 
     u32 lengthSquaredInt() const {
         const u32 xI = static_cast<u32>(static_cast<i32>(x));
@@ -375,7 +275,8 @@ struct Vec2 {
         return xI * xI + yI * yI;
     }
 
-    [[gnu::noinline]] constexpr Vec2 normalize() const {
+    [[NO_INLINE_ATTR]]
+    constexpr Vec2 normalize() const {
         constexpr int Frac = FPSize;
         static_assert(Frac <= 16, "FracPart > 16 overflows u32 during normalization");
 
@@ -410,72 +311,46 @@ struct Vec2 {
             .y = FP(yRaw < 0 ? -yNorm : yNorm),
         };
     }
-    FP length() const {
-        return lengthSquared().sqrt();
-    }
+    FP length() const { return lengthSquared().sqrt(); }
 
-    u32 lengthInt() const {
-        return fastISqrt(lengthSquaredInt());
-    }
+    u32 lengthInt() const { return fastISqrt(lengthSquaredInt()); }
 };
-
 
 template <typename Storage>
 struct IVec2 {
     Storage x, y;
 
-    static constexpr  IVec2 fromInts(Storage x, Storage y) {
-        return IVec2{.x = x, .y = y};
-    }
+    static constexpr IVec2 fromInts(Storage x, Storage y) { return IVec2{.x = x, .y = y}; }
 
-    IVec2 operator+(const IVec2 other) const {
-        return {.x = x + other.x, .y = y + other.y};
-    }
+    IVec2 operator+(const IVec2 other) const { return {.x = x + other.x, .y = y + other.y}; }
 
     void operator+=(const IVec2 other) {
         x += other.x;
         y += other.y;
     }
 
-    IVec2 operator-(const IVec2 other) const {
-        return {.x = x - other.x, .y = y - other.y};
-    }
+    IVec2 operator-(const IVec2 other) const { return {.x = x - other.x, .y = y - other.y}; }
 
-    IVec2 operator-() const {
-        return {.x = -x, .y = -y};
-    }
+    IVec2 operator-() const { return {.x = -x, .y = -y}; }
 
-    IVec2 operator*(const Storage other) const {
-        return {.x = x * other, .y = y * other};
-    }
+    IVec2 operator*(const Storage other) const { return {.x = x * other, .y = y * other}; }
 
-    IVec2 operator/(const IVec2 other) const {
-        return {.x = x / other.x, .y = y / other.y};
-    }
+    IVec2 operator/(const IVec2 other) const { return {.x = x / other.x, .y = y / other.y}; }
 
-    IVec2 operator/(const Storage other) const {
-        return {.x = x / other, .y = y / other};
-    }
+    IVec2 operator/(const Storage other) const { return {.x = x / other, .y = y / other}; }
 
     constexpr auto operator<=>(const IVec2& other) const = default;
 
-    Storage dot(const IVec2& other) const {
-        return x * other.x + y * other.y;
-    }
+    Storage dot(const IVec2& other) const { return x * other.x + y * other.y; }
 
-    Storage cross(const IVec2& other) const {
-        return x * other.y - y * other.x;
-    }
+    Storage cross(const IVec2& other) const { return x * other.y - y * other.x; }
 
-    IVec2 abs() const {
-        return {.x = std::abs(x), .y = std::abs(y)};
-    }
+    IVec2 abs() const { return {.x = std::abs(x), .y = std::abs(y)}; }
 
-    Storage lengthSquared() const {
-        return x * x + y * y;
-    }
+    Storage lengthSquared() const { return x * x + y * y; }
 
-    [[gnu::noinline]] IVec2 normalize() const {
+    [[NO_INLINE_ATTR]]
+    IVec2 normalize() const {
         i32 xRaw = x.raw();
         i32 yRaw = y.raw();
 
@@ -497,8 +372,7 @@ struct IVec2 {
             yRaw >>= -shift;
         }
 
-        const u32 lenSq = static_cast<u32>(xRaw * xRaw) +
-                 static_cast<u32>(yRaw * yRaw);
+        const u32 lenSq = static_cast<u32>(xRaw * xRaw) + static_cast<u32>(yRaw * yRaw);
         const u32 len = fastISqrt(lenSq);
         const i32 ilen = static_cast<i32>(len);
         const i32 xNorm = (xRaw << 12) / ilen;
@@ -507,11 +381,7 @@ struct IVec2 {
         return {.x = xNorm, .y = yNorm};
     }
 
-    Storage length() const {
-        return fastISqrt(lengthSquared());
-    }
+    Storage length() const { return fastISqrt(lengthSquared()); }
 
-    bool isZero() const {
-        return x == 0 && y == 0;
-    }
+    bool isZero() const { return x == 0 && y == 0; }
 };

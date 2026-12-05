@@ -48,7 +48,8 @@ template <u8 FPSize>
 constexpr FixedPoint<FPSize> one = FixedPoint<FPSize>::fromInt(1);
 
 template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bool Shaded>
-[[gnu::noinline]] static constexpr void renderTriangle(
+[[NO_INLINE_ATTR]]
+static constexpr void renderTriangle(
     RenderT& renderer,
     const Vec3<FPSize>& v1In,
     const Vec3<FPSize>& v2In,
@@ -60,13 +61,15 @@ template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bo
     using FP = FixedPoint<FPSize>;
     using Vec3 = Vec3<FPSize>;
 
-    //Vec3<FPSize> v1 = v1In, v2 = v2In, v3 = v3In;
     const Vec3* p1 = &v1In;
     const Vec3* p2 = &v2In;
     const Vec3* p3 = &v3In;
-    if (p1->y > p2->y) std::swap(p1, p2);
-    if (p2->y > p3->y) std::swap(p2, p3);
-    if (p1->y > p2->y) std::swap(p1, p2);
+    if (p1->y > p2->y)
+        std::swap(p1, p2);
+    if (p2->y > p3->y)
+        std::swap(p2, p3);
+    if (p1->y > p2->y)
+        std::swap(p1, p2);
     Vec3 v1 = *p1;
     Vec3 v2 = *p2;
     Vec3 v3 = *p3;
@@ -79,19 +82,20 @@ template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bo
         u8 color;
     };
 
-    const auto calculateIntermediate = [](IntermediateResult& dst, const Vec3& v1, const Vec3& v2, const Vec3& v3) __attribute__((noinline)) {
-        const FP dx12 = v2.x - v1.x;
-        const FP dy12 = v2.y - v1.y;
-        const FP dx13 = v3.x - v1.x;
-        const FP dy13 = v3.y - v1.y;
-        const FP area2 = dx12 * dy13 - dx13 * dy12;
-        if (area2 == zero<FPSize>) {
-            return false;
-        }
-        dst.longSlope = dx13 / dy13;
-        dst.du = ((v2.z - v1.z) * dy13 - (v3.z - v1.z) * dy12) / area2;
-        return true;
-    };
+    const auto calculateIntermediate = [](IntermediateResult& dst, const Vec3& v1, const Vec3& v2, const Vec3& v3)
+                                           __attribute__((noinline)) {
+                                               const FP dx12 = v2.x - v1.x;
+                                               const FP dy12 = v2.y - v1.y;
+                                               const FP dx13 = v3.x - v1.x;
+                                               const FP dy13 = v3.y - v1.y;
+                                               const FP area2 = dx12 * dy13 - dx13 * dy12;
+                                               if (area2 == zero<FPSize>) {
+                                                   return false;
+                                               }
+                                               dst.longSlope = dx13 / dy13;
+                                               dst.du = ((v2.z - v1.z) * dy13 - (v3.z - v1.z) * dy12) / area2;
+                                               return true;
+                                           };
     IntermediateResult dst;
     dst.k1 = k1;
     dst.k2 = k2;
@@ -100,10 +104,7 @@ template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bo
         return;
     }
 
-
-    const auto drawHalf = [](const Vec3& top, const Vec3& bottom,
-        const Vec3& v1, IntermediateResult& rst,
-        RenderT& renderer)  {
+    const auto drawHalf = [](const Vec3& top, const Vec3& bottom, const Vec3& v1, IntermediateResult& rst, RenderT& renderer) {
         constexpr FP ambient = half<FPSize>;
         constexpr FP diffuse = FP::fromFloat(0.75f);
         constexpr FP scale = FP::fromInt(31);
@@ -157,15 +158,19 @@ template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bo
         }
     };
 
-    //drawHalf(v1, v2);
-    //drawHalf(v2, v3);
     drawHalf(v1, v2, v1, dst, renderer);
     drawHalf(v2, v3, v1, dst, renderer);
 }
 
 template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight>
-static constexpr void
-renderQuad(RenderT& renderer, const Vec3<FPSize> v1, const Vec3<FPSize>& v2, const Vec3<FPSize>& v3, const Vec3<FPSize>& v4, const u8 color) {
+static constexpr void renderQuad(
+    RenderT& renderer,
+    const Vec3<FPSize> v1,
+    const Vec3<FPSize>& v2,
+    const Vec3<FPSize>& v3,
+    const Vec3<FPSize>& v4,
+    const u8 color
+) {
     renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, false>(renderer, v1, v2, v3, color);
     renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, false>(renderer, v1, v3, v4, color);
 }
@@ -173,7 +178,7 @@ renderQuad(RenderT& renderer, const Vec3<FPSize> v1, const Vec3<FPSize>& v2, con
 template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight>
 static constexpr void renderQuadShaded(
     RenderT& renderer,
-    const Vec3<FPSize>& v1, //z encodes the shading information
+    const Vec3<FPSize>& v1, // z encodes the shading information
     const Vec3<FPSize>& v2,
     const Vec3<FPSize>& v3,
     const Vec3<FPSize>& v4,
@@ -336,12 +341,14 @@ static constexpr void renderImposterSphere(
     }
 
     auto drawSpan = [&](const i32 py, const i32 x0, const i32 x1) {
-        if (py < 0 || py >= ViewportHeight)
-            {return;}
+        if (py < 0 || py >= ViewportHeight) {
+            return;
+        }
         const i32 minX = std::max<i32>(0, x0);
         const i32 maxX = std::min(static_cast<i32>(ViewportWidth) - 1, x1);
-        if (minX > maxX)
-           { return;}
+        if (minX > maxX) {
+            return;
+        }
 
         if constexpr (!Shaded) {
             const i32 count = (maxX - minX) + 1;
@@ -359,21 +366,22 @@ static constexpr void renderImposterSphere(
                 const i32 distSq = dx * dx + dySq;
 
                 // Map distSq / rSq to [0..255] for the nz lookup table
-                const i32 lutIdx = std::min<i32>(255, (distSq * 255) / rSq);
-                // const int nz = kSphereNzLUT[lutIdx]; // [0..255] //TODO:
+                //i dont think this entire block is needed? the spheres still look decent.
+                /*const i32 lutIdx = std::min<i32>(255, (distSq * 255) / rSq);
+                const int nz = kSphereNzLUT[lutIdx]; // [0..255] //TODO:
                 const i32 rem = std::max<i32>(0, rSq - distSq);
-                //const i32 nz = -static_cast<i32>(FP::fromFloat(std::sqrt(static_cast<float>(rem))) * invR255); //TODO!!!!!!!!!
+                const i32 nz = -static_cast<i32>(FP::fromFloat(std::sqrt(static_cast<float>(rem))) * invR255);*/
                 const i32 nz = -1;
                 const i32 nx = static_cast<i32>(FP::fromInt(dx) * invR * FP::fromInt(255)); // [-255..255]
 
                 i32 diffuse = (nx * lx + nyTerm + nz * lz) >> 8;
-                if (diffuse < 0)
-                    {diffuse = 0;}
+                if (diffuse < 0) {
+                    diffuse = 0;
+                }
 
                 const i32 intensity = std::min<i32>(31, kAmbient + ((diffuse * (31 - kAmbient)) >> 8));
                 renderer.setPixel(px, py, (intensity << 3) | (color & 0b111));
             }
-
         }
     };
 
@@ -399,7 +407,6 @@ static constexpr void renderImposterSphere(
         y++;
         err += (y << 1) + 1;
     }
-
 }
 
 template <u8 FPSize>
@@ -413,15 +420,17 @@ static constexpr u8 computeCapColor(
 
     const Vec3<FPSize> lightDir = (lightPos - capCenter).normalize();
     FP ndotl = capNormal.dot(lightDir);
-    if (ndotl < FP::fromInt(0))
-        {ndotl = FP::fromInt(0);}
+    if (ndotl < FP::fromInt(0)) {
+        ndotl = FP::fromInt(0);
+    }
 
     const FP ambient = FP::fromFloat(0.5f);
     const FP diffuse = FP::fromFloat(0.75f);
 
     i32 scale31 = static_cast<i32>((ambient + diffuse * ndotl) * FP::fromInt(31));
-    if (scale31 > 31)
-       { scale31 = 31;}
+    if (scale31 > 31) {
+        scale31 = 31;
+    }
 
     return (scale31 << 3) | color;
 }
@@ -441,19 +450,15 @@ template <u8 FPSize>
 static constexpr Vec3<FPSize> kUnitY = Vec3<FPSize>::fromInts(0, 1, 0);
 template <u8 FPSize>
 static constexpr Vec3<FPSize> kUnitX = Vec3<FPSize>::fromInts(1, 0, 0);
-template <
-    u8 FPSize,
-    u32 ViewportWidth,
-    u32 ViewportHeight,
-    Vec3<FPSize> LightPos,
-    CompactProjection<FPSize> Projection>
+template <u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, Vec3<FPSize> LightPos, CompactProjection<FPSize> Projection>
 [[NO_INLINE_ATTR]]
 static constexpr bool prepareCylinderRenderData(
     CylinderRenderData<FPSize>& out,
     const Vec3<FPSize>& start,
     const Vec3<FPSize>& end,
     const FixedPoint<FPSize> radius,
-    const FixedPoint<FPSize> screenspaceWidthExpansion) {
+    const FixedPoint<FPSize> screenspaceWidthExpansion
+) {
     using FP = FixedPoint<FPSize>;
     using Vec = Vec3<FPSize>;
 
@@ -491,17 +496,15 @@ static constexpr bool prepareCylinderRenderData(
     out.k1 = side.dot(view);
     out.k2 = nFront.dot(view);
 
-    const auto project = [](Vec& dst, const Vec& p) {
-        Projection.projectToScreenInto(dst, p, ViewportWidth, ViewportHeight);
-    };
+    const auto project = [](Vec& dst, const Vec& p) { Projection.projectToScreenInto(dst, p, ViewportWidth, ViewportHeight); };
 
     const FP a = radius / d;
     const FP uMax = (FP::fromInt(1) - a * a).sqrt();
 
-    nFront *= (radius * a); // towardCamera
+    nFront *= (radius * a);  // towardCamera
     side *= (radius * uMax); // sideways
 
-    //reuse view here as well
+    // reuse view here as well
     nFront -= side; // leftOffset = towardCamera - sideways
     view = start;
     view += nFront;
@@ -538,9 +541,14 @@ static constexpr bool prepareCylinderRenderData(
 
     return true;
 }
-template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, CompactProjection<FPSize> Projection,
-Vec3<FPSize> LightPos,
-bool Shaded>
+template <
+    typename RenderT,
+    u8 FPSize,
+    u32 ViewportWidth,
+    u32 ViewportHeight,
+    CompactProjection<FPSize> Projection,
+    Vec3<FPSize> LightPos,
+    bool Shaded>
 [[NO_INLINE_ATTR]]
 static constexpr void render3DCylinder(
     RenderT& renderer,
@@ -563,10 +571,25 @@ static constexpr void render3DCylinder(
     }
 
     if constexpr (Shaded) {
-        renderQuadShaded<RenderT, FPSize, ViewportWidth, ViewportHeight>(renderer, cylinderRenderData.p1, cylinderRenderData.p2, cylinderRenderData.p4, cylinderRenderData.p3, cylinderRenderData.k1, cylinderRenderData.k2, color);
+        renderQuadShaded<RenderT, FPSize, ViewportWidth, ViewportHeight>(
+            renderer,
+            cylinderRenderData.p1,
+            cylinderRenderData.p2,
+            cylinderRenderData.p4,
+            cylinderRenderData.p3,
+            cylinderRenderData.k1,
+            cylinderRenderData.k2,
+            color
+        );
     } else {
-        renderQuad<RenderT, FPSize, ViewportWidth, ViewportHeight>(renderer, cylinderRenderData.p1, cylinderRenderData.p2, cylinderRenderData.p4, cylinderRenderData.p3, color);
+        renderQuad<RenderT, FPSize, ViewportWidth, ViewportHeight>(
+            renderer,
+            cylinderRenderData.p1,
+            cylinderRenderData.p2,
+            cylinderRenderData.p4,
+            cylinderRenderData.p3,
+            color
+        );
     }
-
 }
 } // namespace Renderer

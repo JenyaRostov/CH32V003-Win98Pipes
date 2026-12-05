@@ -18,23 +18,15 @@
 
 #define GENERATE_ENUM_CONSTANTS(N, name, portId) EVAL(ENUM_LIST_, N)(name, portId)
 
-#define DEFINE_PORT(portName, pinCount, portId) \
-    GENERATE_ENUM_CONSTANTS(pinCount, portName, portId)
+#define DEFINE_PORT(portName, pinCount, portId) GENERATE_ENUM_CONSTANTS(pinCount, portName, portId)
 
-
-enum class Pin
-{
+enum class Pin {
     DEFINE_PORT(PA_, 7, 0),
     DEFINE_PORT(PC_, 7, 1),
     DEFINE_PORT(PD_, 7, 2),
 };
 
-enum class PinMode : u8 {
-    Input = 0,
-    Output10MHz = 0b01,
-    Output2Mhz = 0b10,
-    Output30MHz = 0b11
-};
+enum class PinMode : u8 { Input = 0, Output10MHz = 0b01, Output2Mhz = 0b10, Output30MHz = 0b11 };
 enum class PinCnf : u8 {
     AnalogInput = 0,
     UniversalPushPullOutput = 0,

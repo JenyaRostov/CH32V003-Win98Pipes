@@ -6,7 +6,7 @@
 // NOLINTBEGIN(misc-definitions-in-headers)
 INTERRUPT TIM2_IRQHandler() {
     []<typename Cfg = PeripheralConfig>() {
-        if constexpr (requires {Cfg::UART::onTimerInterrupt();}) {
+        if constexpr (requires { Cfg::UART::onTimerInterrupt(); }) {
             Cfg::UART::onTimerInterrupt();
         }
     }();
@@ -14,7 +14,7 @@ INTERRUPT TIM2_IRQHandler() {
 
 INTERRUPT EXTI7_0_IRQHandler() {
     []<typename Cfg = PeripheralConfig>() {
-        if constexpr (requires {Cfg::UART::onEXTIInterrupt();}) {
+        if constexpr (requires { Cfg::UART::onEXTIInterrupt(); }) {
             Cfg::onEXTIInterrupt();
         }
     }();
@@ -22,17 +22,13 @@ INTERRUPT EXTI7_0_IRQHandler() {
 
 INTERRUPT USART1_IRQHandler() {
     []<typename Cfg = PeripheralConfig>() {
-        if constexpr (requires {Cfg::UART::onUSARTInterrupt();}) {
+        if constexpr (requires { Cfg::UART::onUSARTInterrupt(); }) {
             Cfg::onUSARTInterrupt();
         }
     }();
 }
 
-INTERRUPT DMA1_Channel5_IRQHandler() {
-    DMA<5>::onDMAInterrupt();
-}
+INTERRUPT DMA1_Channel5_IRQHandler() { DMA<5>::onDMAInterrupt(); }
 
-INTERRUPT DMA1_Channel3_IRQHandler() {
-    DMA<3>::onDMAInterrupt();
-}
+INTERRUPT DMA1_Channel3_IRQHandler() { DMA<3>::onDMAInterrupt(); }
 // NOLINTEND(misc-definitions-in-headers)

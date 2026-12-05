@@ -12,13 +12,12 @@ ADDITIONAL_C_FILES += pipes_tile_data.o
 ALL_CPP_SRCS := src/main.cpp $(ADDITIONAL_C_FILES)
 ASM_FILES    := $(ALL_CPP_SRCS:.cpp=.s)
 SYSTEM_C :=
-LDFLAGS += -Wl,--no-check-sections #TODO REMOVE
+LDFLAGS += -Wl,--no-check-sections
 LDFLAGS += -Wl,--noinhibit-exec #Makes it so .elf is generated even with errors
-LDFLAGS += -Wl,--cref #TODO REMOVE
+LDFLAGS += -Wl,--cref
 include ../ch32fun/ch32fun/ch32fun.mk
 V := $(shell riscv64-unknown-elf-gcc -dumpversion)
 
-#CFLAGS := $(filter-out -flto,$(CFLAGS)) #TODO: REMOVE
 
 CFLAGS += -Wall -Wextra -Wno-unused-parameter -DCPLUSPLUS -fno-exceptions -fno-rtti -std=c++20 -O1 -fconcepts-diagnostics-depth=1
 CFLAGS += -isystem /usr/include/newlib/c++/$(V)/riscv64-unknown-elf/rv32e/ilp32e \
@@ -74,9 +73,7 @@ check-headers:
 	tmpdir=$$(mktemp -d); \
 	trap 'rm -rf "$$tmpdir"' EXIT; \
 	export CHECK_HEADERS_TMPDIR="$$tmpdir"; \
-	find . -type f \( -name '*.hpp' -o -name '*.h' \) \
-	   -not -path './build/*' \
-	   -not -path './.git/*' \
+	find src -type f \( -name '*.hpp' -o -name '*.h' \) \
 	   -print0 \
 	| xargs -0 -P "$$(nproc)" -I {} sh -c ' \
 	   header=$$1; \

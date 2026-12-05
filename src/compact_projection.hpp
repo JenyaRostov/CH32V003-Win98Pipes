@@ -5,13 +5,13 @@
 template <u8 FPSize>
 struct CompactProjection {
     using FP = FixedPoint<FPSize>;
-    const FP scaleX; // focalLength / aspect
-    const FP scaleY; // focalLength
-    const FP zScale; // (zFar + zNear) / (zFar - zNear)
+    const FP scaleX;  // focalLength / aspect
+    const FP scaleY;  // focalLength
+    const FP zScale;  // (zFar + zNear) / (zFar - zNear)
     const FP zOffset; // (-2 * zFar * zNear) / (zFar - zNear)
     const FP focalLength;
 
-    constexpr static CompactProjection create(const FP focalLength, const FP aspect, const FP zNear, const FP zFar, const FP zoom) {
+    static constexpr CompactProjection create(const FP focalLength, const FP aspect, const FP zNear, const FP zFar, const FP zoom) {
         const FP range = zFar - zNear;
         const FP two = FP::fromInt(2);
         const FP effectiveFocal = focalLength * zoom;
@@ -26,11 +26,7 @@ struct CompactProjection {
     }
 
     constexpr Vec3<FPSize> projectToNDC(const Vec3<FPSize>& v) const {
-        return {
-            (v.x * scaleX) / v.z,
-            (v.y * scaleY) / v.z,
-            ((v.z * zScale) + zOffset) / v.z
-        };
+        return {(v.x * scaleX) / v.z, (v.y * scaleY) / v.z, ((v.z * zScale) + zOffset) / v.z};
     }
 
     [[NO_INLINE_ATTR]]

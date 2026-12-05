@@ -25,13 +25,10 @@ public:
     // Uses CC1 and CC2 for TX and RX respectively
     static void setup() {
         txPort.setPinsAtomic(txPinIndex); // UP by default
-        rxPort.setPinsConfig(
-            PinConfig(PinMode::Input, PinCnf::WithPullUpAndPullDownModeInput, true, rxPinIndex));
-        txPort.setPinsConfig(
-            PinConfig(PinMode::Output30MHz, PinCnf::UniversalPushPullOutput, false, txPinIndex));
+        rxPort.setPinsConfig(PinConfig(PinMode::Input, PinCnf::WithPullUpAndPullDownModeInput, true, rxPinIndex));
+        txPort.setPinsConfig(PinConfig(PinMode::Output30MHz, PinCnf::UniversalPushPullOutput, false, txPinIndex));
         Clock::Timer2::enable<true>([]() {
-            Clock::Timer2::configureAsCompareTimer<combineFlags(
-                Clock::Timer2::ChannelFlag::CC1, Clock::Timer2::ChannelFlag::CC2)>(1);
+            Clock::Timer2::configureAsCompareTimer<combineFlags(Clock::Timer2::ChannelFlag::CC1, Clock::Timer2::ChannelFlag::CC2)>(1);
         });
         Port::enableExternalPinInterrupt<RXPin, true, Port::ExternalInterruptTrigger::Falling>();
     }
@@ -104,10 +101,7 @@ public:
 
     static void sleepForByteWindow() { Clock::sleepBusy(bitLength * 8); }
 
-    static u32 bytesAvailableToRead() {
-        return rxWriteCounter.load(std::memory_order::relaxed) -
-               getAndAdjustRXReadCounterIfNecessary();
-    }
+    static u32 bytesAvailableToRead() { return rxWriteCounter.load(std::memory_order::relaxed) - getAndAdjustRXReadCounterIfNecessary(); }
 
     template <typename T>
     static T read() {
@@ -126,13 +120,11 @@ public:
     [[ALWAYS_INLINE_ATTR]]
     static void onTimerInterrupt() {
         auto flag = Timer::getInterruptFlag();
-        if (flag.checkAndClear<Timer::InterruptFlag::CC1IF>() &&
-            Timer::isCompareChannelEnabled(TXFlag)) {
+        if (flag.checkAndClear<Timer::InterruptFlag::CC1IF>() && Timer::isCompareChannelEnabled(TXFlag)) {
             onTXTimerInterrupt();
         }
 
-        if (flag.checkAndClear<Clock::Timer2::InterruptFlag::CC2IF>() &&
-            Timer::isCompareChannelEnabled(RXFlag)) {
+        if (flag.checkAndClear<Clock::Timer2::InterruptFlag::CC2IF>() && Timer::isCompareChannelEnabled(RXFlag)) {
             onRXTimerInterrupt();
         }
     }
@@ -141,8 +133,7 @@ public:
         auto flag = Port::getEXTIInterruptFlag();
         if (flag.checkAndClear<Port::pinToIndex(RXPin)>()) {
             currentRXByte = 0;
-            Port::enableExternalPinInterrupt<RXPin, false,
-                                             Port::ExternalInterruptTrigger::Falling>();
+            Port::enableExternalPinInterrupt<RXPin, false, Port::ExternalInterruptTrigger::Falling>();
             rxState = RXState::BIT0;
 
             // reset interrupt flag (even though the interrupt is disabled ch32v003 still sets the
@@ -151,8 +142,7 @@ public:
                 auto interruptFlags = Timer::getInterruptFlag();
                 interruptFlags.checkAndClear<Timer::InterruptFlag::CC2IF>();
             }
-            enableXXTimerAndSetCompareValue<RXFlag, true>(
-                bitLength / 2); // 1.5 bits so we always sample in the middle
+            enableXXTimerAndSetCompareValue<RXFlag, true>(bitLength / 2); // 1.5 bits so we always sample in the middle
         }
     }
 
@@ -201,8 +191,7 @@ private:
         if (state == TXState::RESET) {
             txPort.setPinsAtomic(txPinIndex);
             updateCompareChannelValueToNextBit<TXFlag, false>(0);
-            if ((txWriteCounter.load(std::memory_order::relaxed) -
-                 txReadCounter.load(std::memory_order::relaxed)) > 0) {
+            if ((txWriteCounter.load(std::memory_order::relaxed) - txReadCounter.load(std::memory_order::relaxed)) > 0) {
                 txState = TXState::START;
                 return;
             } else {
@@ -231,8 +220,7 @@ private:
 
         if (state == RXState::RESET) {
             enableXXTimerAndSetCompareValue<RXFlag, false>(0);
-            Port::enableExternalPinInterrupt<RXPin, true,
-                                             Port::ExternalInterruptTrigger::Falling>();
+            Port::enableExternalPinInterrupt<RXPin, true, Port::ExternalInterruptTrigger::Falling>();
             u32 write = rxWriteCounter.load(std::memory_order::relaxed);
             rxBuffer[write++ & (BufferSize - 1)] = currentRXByte;
             std::atomic_signal_fence(std::memory_order::release);
@@ -257,11 +245,9 @@ private:
             compareValue = static_cast<u16>(currCompare + bitLength) + compareValueAddition;
         } else {
             if constexpr (Flag == TXFlag) {
-                compareValue =
-                    static_cast<u16>(lastTXCompareChannelValue + bitLength) + compareValueAddition;
+                compareValue = static_cast<u16>(lastTXCompareChannelValue + bitLength) + compareValueAddition;
             } else {
-                compareValue =
-                    static_cast<u16>(lastRXCompareChannelValue + bitLength) + compareValueAddition;
+                compareValue = static_cast<u16>(lastRXCompareChannelValue + bitLength) + compareValueAddition;
             }
         }
         if constexpr (Flag == TXFlag) {
@@ -297,8 +283,7 @@ private:
     template <typename T>
     static std::array<u8, sizeof(T)> readRXSlice() {
         const u32 read = rxReadCounter.load(std::memory_order::relaxed) & (BufferSize - 1);
-        rxReadCounter.store((rxReadCounter.load(std::memory_order::relaxed) + sizeof(T)),
-                            std::memory_order::relaxed);
+        rxReadCounter.store((rxReadCounter.load(std::memory_order::relaxed) + sizeof(T)), std::memory_order::relaxed);
         const u32 bytesToEnd = BufferSize - read;
         std::array<u8, sizeof(T)> temp;
 

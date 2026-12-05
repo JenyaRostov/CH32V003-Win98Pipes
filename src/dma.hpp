@@ -33,24 +33,32 @@ public:
 
 public:
     using TCIEHandler = void (*)();
-    static void configure(CFGREnum::ChannelPriority channelPriority,
-                          CFGREnum::MemoryAddressWidth memoryAddressDataWith,
-                          CFGREnum::PeripheralAddressWidth peripheralAddressDataWith,
-                          bool incrementMemoryAddress, bool incrementPeripheralAddress,
-                          bool cyclicMode, CFGREnum::DataTransferDirection dataDirection,
-                          u16 numOfDataTransfers, volatile void* peripheralAddress,
-                          volatile void* memoryAddress,
-                          CFGREnum::InterruptsEnabled interruptsEnabled, CFGREnum::TCIE tcie,
-                          TCIEHandler tcieHandler) {
+    static void configure(
+        CFGREnum::ChannelPriority channelPriority,
+        CFGREnum::MemoryAddressWidth memoryAddressDataWith,
+        CFGREnum::PeripheralAddressWidth peripheralAddressDataWith,
+        bool incrementMemoryAddress,
+        bool incrementPeripheralAddress,
+        bool cyclicMode,
+        CFGREnum::DataTransferDirection dataDirection,
+        u16 numOfDataTransfers,
+        volatile void* peripheralAddress,
+        volatile void* memoryAddress,
+        CFGREnum::InterruptsEnabled interruptsEnabled,
+        CFGREnum::TCIE tcie,
+        TCIEHandler tcieHandler
+    ) {
 
         CFGR::setBitsRMW(
-            typename CFGR::TCIE{tcie}, typename CFGR::ChannelPrioritySetting{channelPriority},
+            typename CFGR::TCIE{tcie},
+            typename CFGR::ChannelPrioritySetting{channelPriority},
             typename CFGR::MemoryAddressWidth{memoryAddressDataWith},
             typename CFGR::PeripheralAddressWidth{peripheralAddressDataWith},
             typename CFGR::MemoryAddressIncrementEnabled{incrementMemoryAddress},
             typename CFGR::PeripheralAddressIncrementEnabled{incrementPeripheralAddress},
             typename CFGR::CyclicModeEnabled{cyclicMode},
-            typename CFGR::DataTransferDirection{dataDirection});
+            typename CFGR::DataTransferDirection{dataDirection}
+        );
 
         *CNTR::self() = numOfDataTransfers;
         *PADDR::self() = reinterpret_cast<u32>(peripheralAddress);
@@ -59,8 +67,7 @@ public:
         DMA::tcieHandler = tcieHandler;
 
         if (interruptsEnabled == CFGREnum::InterruptsEnabled::Enabled) {
-            Interrupts::enableInterrupt<Bit(PFIC_IENR::DMA_CH1_ENABLE::position + (Channel - 1))>(
-                true);
+            Interrupts::enableInterrupt<Bit(PFIC_IENR::DMA_CH1_ENABLE::position + (Channel - 1))>(true);
         }
     }
 
@@ -85,8 +92,7 @@ public:
     static void clearInterrupts() {
         // WO0
         u32 val = std::numeric_limits<u32>::max();
-        val &=
-            ~collapseBits<u32, Bit{(static_cast<u8>(Interrupts) + ((Channel - 1) * 4)), true}...>();
+        val &= ~collapseBits<u32, Bit{(static_cast<u8>(Interrupts) + ((Channel - 1) * 4)), true}...>();
         DMA_INTFCR::setValue(val);
     }
 
@@ -99,12 +105,9 @@ public:
 private:
     static constexpr u32 RegisterBaseAddress = 0x40020000;
     // formulas below are taken straight from ch32v003 RM.
-    static constexpr u32 ChannelConfigurationBaseAddress =
-        RegisterBaseAddress + 0x08 + (Channel - 1) * 20;
-    static constexpr u32 ChannelNumberOfDataBaseAddress =
-        RegisterBaseAddress + 0x0C + (Channel - 1) * 20;
-    static constexpr u32 PeripheralAddressBaseAddress =
-        RegisterBaseAddress + 0x10 + (Channel - 1) * 20;
+    static constexpr u32 ChannelConfigurationBaseAddress = RegisterBaseAddress + 0x08 + (Channel - 1) * 20;
+    static constexpr u32 ChannelNumberOfDataBaseAddress = RegisterBaseAddress + 0x0C + (Channel - 1) * 20;
+    static constexpr u32 PeripheralAddressBaseAddress = RegisterBaseAddress + 0x10 + (Channel - 1) * 20;
     static constexpr u32 MemoryAddressBaseAddress = RegisterBaseAddress + 0x14 + (Channel - 1) * 20;
 
     using CFGR = DMA_CFGR<ChannelConfigurationBaseAddress>;
