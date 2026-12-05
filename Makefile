@@ -15,7 +15,7 @@ SYSTEM_C :=
 LDFLAGS += -Wl,--no-check-sections
 LDFLAGS += -Wl,--noinhibit-exec #Makes it so .elf is generated even with errors
 LDFLAGS += -Wl,--cref
-include ../ch32fun/ch32fun/ch32fun.mk
+include ch32fun/ch32fun/ch32fun.mk
 V := $(shell riscv64-unknown-elf-gcc -dumpversion)
 
 
