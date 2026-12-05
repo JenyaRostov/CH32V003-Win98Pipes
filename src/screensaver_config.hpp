@@ -16,7 +16,7 @@ using ScreensaverT = PipesScreensaver<
     FP::fromFloat(16),
     ScreenSaverWidth,
     ScreenSaveHeight,
-    3,
+    4,
     CompactProjection<FPSize>::create(
         FP::fromInt(1),
         FP::fromInt(1),

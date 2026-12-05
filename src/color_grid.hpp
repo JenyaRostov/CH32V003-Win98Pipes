@@ -46,7 +46,7 @@ public:
         };
     }
 private:
-    constexpr static u8 nodeBitSize = 2;
+    constexpr static u8 nodeBitSize = 3;
     constexpr static u32 totalBits = static_cast<u32>(Width) * Height * Depth * nodeBitSize;
     constexpr static u32 gridByteSize = (totalBits + 7) / 8;
     std::array<u8, gridByteSize + 2> grid{};
