@@ -3,18 +3,22 @@
 #include "fixed_point.hpp"
 #include "pipes_screensaver.hpp"
 #include "utils.hpp"
-constexpr i32 ScreenSaverWidth = 160;
-constexpr i32 ScreenSaveHeight = 128;
-constexpr i32 FPSize = 14;
-using FP = FixedPoint<FPSize>;
+namespace ScreensaverConfig {
+constexpr i32 kScreenSaverWidth = 160;
+constexpr i32 kScreenSaverHeight = 128;
+constexpr i32 kFPSize = 14;
+constexpr i32 kPipeAmount = 4;
+} // namespace ScreensaverConfig
+using FP = FixedPoint<ScreensaverConfig::kFPSize>;
 using ScreensaverT = PipesScreensaver<
-    FPSize,
+    ScreensaverConfig::kFPSize,
     AssertConfigs::kFixedPointAssert,
     10,
     10,
     10,
     FP::fromFloat(16),
-    ScreenSaverWidth,
-    ScreenSaveHeight,
-    4,
-    CompactProjection<FPSize>::create(FP::fromInt(1), FP::fromInt(1), FP::fromFloat(0.5), FP::fromInt(100), FP::fromFloat(0.8))>;
+    ScreensaverConfig::kScreenSaverWidth,
+    ScreensaverConfig::kScreenSaverHeight,
+    ScreensaverConfig::kPipeAmount,
+    CompactProjection<
+        ScreensaverConfig::kFPSize>::create(FP::fromInt(1), FP::fromInt(1), FP::fromFloat(0.5), FP::fromInt(100), FP::fromFloat(0.8))>;

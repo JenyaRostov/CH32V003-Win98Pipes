@@ -14,6 +14,7 @@ class ST7735S {
     static_assert(SPIType<SPI>, "Please use HardwareSPI or SoftwareSPI as the SPI template argument.");
 
 public:
+    [[NO_INLINE_ATTR]]
     static void setup() {
         GlobalInterruptGuard guard;
         kRSTPort.setPinsConfig(PinConfig(PinMode::Output30MHz, PinCnf::UniversalPushPullOutput, false, RSTPin));
@@ -80,7 +81,18 @@ public:
         SPI::endTransaction();
     }
 
-    static void drawLine(u32 x, u32 y, u16* line, u32 length) {
+    // fills a window with color. all coordinates are inclusive
+    static void fill(const u32 x1, const u32 y1, const u32 x2, const u32 y2, const u16 color) {
+        const u32 area = (x2 - x1 + 1) * (y2 - y1 + 1);
+        beginStream(x1, y1, x2, y2);
+        for (u32 i = 0; i < area; ++i) {
+            SPI::transfer(color >> 8);
+            SPI::transfer(color & 0xFF);
+        }
+        endStream();
+    }
+
+    static void drawLine(const u32 x, const u32 y, const u16* line, const u32 length) {
         setWindow(x, y, x + length - 1, y);
         sendCommand<false>(0x2C); // keep SPI transaction open
         setData<true>();

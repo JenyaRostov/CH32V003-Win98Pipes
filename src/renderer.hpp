@@ -13,7 +13,7 @@ static constexpr u16 packRgb565(const u32 color) {
     const u8 b = (color >> 8) & 0xFF;
     return packRgb565(r, g, b);
 }
-template <typename RenderT, u32 ViewportWidth, u32 ViewportHeight>
+template <typename RenderT, i32 ViewportWidth, i32 ViewportHeight>
 static constexpr void drawHorizontalLine(RenderT& renderer, const i32 y, i32 xStart, i32 xEnd, const u8 color) {
     if (xEnd < xStart) {
         std::swap(xStart, xEnd);
@@ -47,7 +47,7 @@ constexpr FixedPoint<FPSize> zero = FixedPoint<FPSize>::fromInt(0);
 template <u8 FPSize>
 constexpr FixedPoint<FPSize> one = FixedPoint<FPSize>::fromInt(1);
 
-template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, bool Shaded>
+template <typename RenderT, u8 FPSize, i32 ViewportWidth, i32 ViewportHeight, bool Shaded>
 [[NO_INLINE_ATTR]]
 static constexpr void renderTriangle(
     RenderT& renderer,
@@ -162,7 +162,7 @@ static constexpr void renderTriangle(
     drawHalf(v2, v3, v1, dst, renderer);
 }
 
-template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight>
+template <typename RenderT, u8 FPSize, i32 ViewportWidth, i32 ViewportHeight>
 static constexpr void renderQuad(
     RenderT& renderer,
     const Vec3<FPSize> v1,
@@ -175,7 +175,7 @@ static constexpr void renderQuad(
     renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, false>(renderer, v1, v3, v4, color);
 }
 
-template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight>
+template <typename RenderT, u8 FPSize, i32 ViewportWidth, i32 ViewportHeight>
 static constexpr void renderQuadShaded(
     RenderT& renderer,
     const Vec3<FPSize>& v1, // z encodes the shading information
@@ -190,7 +190,7 @@ static constexpr void renderQuadShaded(
     renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, true>(renderer, v1, v3, v4, color, k1, k2);
 }
 
-template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight>
+template <typename RenderT, u8 FPSize, i32 ViewportWidth, i32 ViewportHeight>
 
 static constexpr void fillRotatedOval(
     RenderT& renderer,
@@ -288,7 +288,7 @@ static constexpr void fillRotatedOval(
     }
 }
 
-template <typename RenderT, u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, Vec3<FPSize> LightPos, bool Shaded>
+template <typename RenderT, u8 FPSize, i32 ViewportWidth, i32 ViewportHeight, Vec3<FPSize> LightPos, bool Shaded>
 [[NO_INLINE_ATTR]]
 static constexpr void renderImposterSphere(
     RenderT& renderer,
@@ -355,7 +355,7 @@ static constexpr void renderImposterSphere(
             renderer.fill(minX, py, count, color);
         } else {
             const i32 dy = py - cy;
-            const i32 dySq = dy * dy;
+            // const i32 dySq = dy * dy;
 
             // Negate dy because screen +Y goes down while 3D +Y goes up
             const i32 ny = static_cast<i32>(FP::fromInt(-dy) * invR * FP::fromInt(255));
@@ -363,11 +363,11 @@ static constexpr void renderImposterSphere(
 
             for (i32 px = minX; px <= maxX; ++px) {
                 const i32 dx = px - cx;
-                const i32 distSq = dx * dx + dySq;
+                // i dont think this entire block is needed? the spheres still look decent.
+                /*const i32 distSq = dx * dx + dySq;
 
                 // Map distSq / rSq to [0..255] for the nz lookup table
-                //i dont think this entire block is needed? the spheres still look decent.
-                /*const i32 lutIdx = std::min<i32>(255, (distSq * 255) / rSq);
+                const i32 lutIdx = std::min<i32>(255, (distSq * 255) / rSq);
                 const int nz = kSphereNzLUT[lutIdx]; // [0..255] //TODO:
                 const i32 rem = std::max<i32>(0, rSq - distSq);
                 const i32 nz = -static_cast<i32>(FP::fromFloat(std::sqrt(static_cast<float>(rem))) * invR255);*/
@@ -450,7 +450,7 @@ template <u8 FPSize>
 static constexpr Vec3<FPSize> kUnitY = Vec3<FPSize>::fromInts(0, 1, 0);
 template <u8 FPSize>
 static constexpr Vec3<FPSize> kUnitX = Vec3<FPSize>::fromInts(1, 0, 0);
-template <u8 FPSize, u32 ViewportWidth, u32 ViewportHeight, Vec3<FPSize> LightPos, CompactProjection<FPSize> Projection>
+template <u8 FPSize, i32 ViewportWidth, i32 ViewportHeight, Vec3<FPSize> LightPos, CompactProjection<FPSize> Projection>
 [[NO_INLINE_ATTR]]
 static constexpr bool prepareCylinderRenderData(
     CylinderRenderData<FPSize>& out,
@@ -544,8 +544,8 @@ static constexpr bool prepareCylinderRenderData(
 template <
     typename RenderT,
     u8 FPSize,
-    u32 ViewportWidth,
-    u32 ViewportHeight,
+    i32 ViewportWidth,
+    i32 ViewportHeight,
     CompactProjection<FPSize> Projection,
     Vec3<FPSize> LightPos,
     bool Shaded>

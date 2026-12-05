@@ -30,6 +30,8 @@ public:
 
     u8 getNodeColorIndex(const FastIVec3& pos) const { return getNodeColorIndex(pos.x, pos.y, pos.z); }
 
+    void reset() { grid.fill(0); }
+
     static constexpr u16 posToCoord(const u32 x, const u32 y, const u32 z) { return (x + Width * y + Width * Height * z); }
 
     static constexpr IVec3<u8> coordToPos(const u16 gridCoord) {

@@ -34,6 +34,7 @@ public:
 
     bool isNodeEmpty(const FastIVec3& pos) const { return getNodeType(pos.x, pos.y, pos.z) == NodeType::None; }
 
+    void reset() { grid.fill(0); }
     static constexpr u16 posToCoord(const u32 x, const u32 y, const u32 z) { return (x + Width * y + Width * Height * z); }
 
     static constexpr u16 posToCoordForMetadata(const u8 y, const u8 z) { return (y + Height * z); }

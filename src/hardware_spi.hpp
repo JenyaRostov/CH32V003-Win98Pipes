@@ -81,7 +81,7 @@ public:
     }
     // Blocking, two-way transfer
     static u8 transfer(const u8 data) {
-        auto guard = getInterruptGuard<InterruptPolicy>();
+        [[maybe_unused]] auto guard = getInterruptGuard<InterruptPolicy>();
         while (!SPI_STATR::getBits(SPI_STATR::TXE{})) {
             nop();
         }

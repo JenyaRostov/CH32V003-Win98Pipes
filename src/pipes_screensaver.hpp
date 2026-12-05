@@ -13,7 +13,6 @@ struct PipeInfo {
     PipeState state;
     FastIVec3 pos;
     FastIVec3 dir;
-    u16 color;
     u8 currentExtrusionState{0}; //[0, 4) (25% per step)
     u8 colorIndex;
     u8 stepsSinceRotation{};
@@ -57,13 +56,13 @@ private:
     };
     // putting them here and not at the bottom so it's easier to find
     inline static std::array<u8, kPipeColors.size()> colorIndices = []() {
-        std::array<u8, kPipeColors.size()> result;
-        for (int i = 0; i < kPipeColors.size(); i++) {
-            result[i] = i;
+        std::array<u8, kPipeColors.size()> indices;
+        for (u8 i = 0; i < kPipeColors.size(); ++i) {
+            indices[i] = i;
         }
-        return result;
+        return indices;
     }();
-    inline static u8 remainingColorIndices = kPipeColors.size();
+    inline static u8 availableColorIndices = kPipeColors.size();
     static constexpr u8 kMaxAnimationState = 3;
 
 public:
@@ -76,13 +75,12 @@ public:
             return;
         }
         u8 colorIndex;
-        const u16 color = getRandomPipeColor(colorIndex);
+        getRandomPipeColor(colorIndex);
         grid.setNodeType(x, y, z, NodeType::SphereJoint);
         colorGrid.setNodeColorIndex(x, y, z, colorIndex);
 
         pipes[pipeIndex].state = PipeState::Starting;
         pipes[pipeIndex].pos = {x, y, z};
-        pipes[pipeIndex].color = color;
         pipes[pipeIndex].colorIndex = colorIndex;
         FastIVec3 dir = getRandomDirection();
         // so if we spawn at say 8 8 1 in a 10 10 10 grid we don't do a double turn if we go right for example
@@ -109,7 +107,9 @@ public:
     }
 
     [[NO_INLINE_ATTR]] // to save stack space
-    static void step() {
+    // returns true if reset routine must be performed
+    static bool step() {
+        bool allPipesTerminated = true;
         const auto advancePipe = [&](PipeInfo& info, const FastIVec3& newPos) {
             info.stepsSinceRotation++;
             info.pos = newPos;
@@ -119,17 +119,18 @@ public:
             info.currentExtrusionState = 0;
         };
         for (PipeInfo& pipe : pipes) {
-
             switch (pipe.state) {
             case PipeState::None: {
                 break;
             }
             case PipeState::Starting: {
+                allPipesTerminated = false;
                 pipe.state = PipeState::Moving;
                 advancePipe(pipe, pipe.pos + pipe.dir);
                 break;
             }
             case PipeState::Extruding: {
+                allPipesTerminated = false;
                 const NodeType type = getAdvanceStraightNodeType(pipe.dir);
                 renderCell(pipe, type);
                 ++pipe.currentExtrusionState;
@@ -142,6 +143,7 @@ public:
             }
             case PipeState::Moving: {
             Moving:
+                allPipesTerminated = false;
                 performMove(pipe);
                 break;
             }
@@ -149,6 +151,23 @@ public:
                 break;
             }
         }
+        if (allPipesTerminated) {
+            reset();
+            return true;
+        }
+        return false;
+    }
+
+    // Resets the screensaver state. It however does not preserve the pipe information
+    [[NO_INLINE_ATTR]]
+    static void reset() {
+        availableColorIndices = kPipeColors.size();
+        pipes.fill({});
+        latestTileMetadata = {};
+        workTile.fill(0);
+        workTileFgBgHelper.fill(0);
+        grid.reset();
+        colorGrid.reset();
     }
 
 private:
@@ -202,7 +221,7 @@ private:
     }
     [[NO_INLINE_ATTR]]
     static void performMove(PipeInfo& pipe) {
-        const auto advancePipe = [&](PipeInfo& info, const FastIVec3& newPos) {
+        const auto advancePipe = [](PipeInfo& info, const FastIVec3& newPos) {
             info.stepsSinceRotation++;
             info.pos = newPos;
             const NodeType type = getAdvanceStraightNodeType(info.dir);
@@ -457,13 +476,14 @@ private:
     }();
 
     static u16 getRandomPipeColor(u8& outIndex) {
-        if (remainingColorIndices == 0)
-            remainingColorIndices = kPipeColors.size();
+        if (availableColorIndices == 0) {
+            availableColorIndices = kPipeColors.size();
+        }
 
-        const u8 pick = Random::index(remainingColorIndices);
-        --remainingColorIndices;
-        std::swap(colorIndices[pick], colorIndices[remainingColorIndices]);
-        outIndex = colorIndices[remainingColorIndices];
+        const u8 pick = Random::index(availableColorIndices);
+        --availableColorIndices;
+        std::swap(colorIndices[pick], colorIndices[availableColorIndices]);
+        outIndex = colorIndices[availableColorIndices];
         return kPipeColors[outIndex];
     }
 
@@ -502,7 +522,7 @@ private:
     };
 
     static constexpr TileMetadata unpackTileMetadata(const u16 metadata) {
-        return TileMetadata{.left = metadata & 0xFF, .right = (metadata >> 8) & 0xFF};
+        return TileMetadata{.left = static_cast<u8>(metadata & 0xFF), .right = static_cast<u8>((metadata >> 8) & 0xFF)};
     }
 
     static constexpr void appendMetadataTopBottom(const u32 gridY, const u32 gridZ, TileMetadata& metadata) {
