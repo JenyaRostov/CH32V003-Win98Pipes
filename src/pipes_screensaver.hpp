@@ -103,7 +103,7 @@ public:
             dir.z = -1;
         }
         pipes[pipeIndex].dir = dir;
-        renderCell(pipes[pipeIndex], NodeType::SphereJoint);
+        drawCell(pipes[pipeIndex], NodeType::SphereJoint);
     }
 
     [[NO_INLINE_ATTR]] // to save stack space
@@ -132,7 +132,7 @@ public:
             case PipeState::Extruding: {
                 allPipesTerminated = false;
                 const NodeType type = getAdvanceStraightNodeType(pipe.dir);
-                renderCell(pipe, type);
+                drawCell(pipe, type);
                 ++pipe.currentExtrusionState;
                 if (pipe.currentExtrusionState > kMaxAnimationState) {
                     pipe.state = PipeState::Moving;
@@ -232,7 +232,7 @@ private:
         FastIVec3 nextPos;
         bool advanceToNext = false;
         if (getNextPipePos(nextPos, pipe, advanceToNext)) {
-            renderCell(pipe, NodeType::SphereJoint);
+            drawCell(pipe, NodeType::SphereJoint);
             pipe.stepsSinceRotation = 0;
         }
         if (advanceToNext) {
@@ -275,7 +275,7 @@ private:
 
         switch (type) {
         case NodeType::SphereJoint: {
-            Renderer::renderImposterSphere<RenderT, FPSize, ViewportWidth, ViewportHeight, LightPos, Shaded>(
+            Renderer::drawImposterSphere<RenderT, FPSize, ViewportWidth, ViewportHeight, LightPos, Shaded>(
                 renderer,
                 worldPos,
                 FP::fromInt(2),
@@ -292,7 +292,7 @@ private:
                 end += Vec3::fromInts(2, 0, 0);
                 start -= kLeftToRightOffsetFrames[straightSegmentAnimationState];
             }
-            Renderer::render3DCylinder<RenderT, FPSize, ViewportWidth, ViewportHeight, Projection, LightPos, Shaded>(
+            Renderer::draw3DCylinder<RenderT, FPSize, ViewportWidth, ViewportHeight, Projection, LightPos, Shaded>(
                 renderer,
                 start,
                 end,
@@ -313,7 +313,7 @@ private:
             if (end.z == FP::fromFloat(2.6f)) {
                 end.z = FP::fromFloat(2.2f); // a bit of a dirty hack but whatevs
             }
-            Renderer::render3DCylinder<RenderT, FPSize, ViewportWidth, ViewportHeight, Projection, LightPos, Shaded>(
+            Renderer::draw3DCylinder<RenderT, FPSize, ViewportWidth, ViewportHeight, Projection, LightPos, Shaded>(
                 renderer,
                 start,
                 end,
@@ -332,7 +332,7 @@ private:
                 end -= Vec3::fromInts(0, 2, 0);
                 start += kTopToBottomOffsetFrames[straightSegmentAnimationState];
             }
-            Renderer::render3DCylinder<RenderT, FPSize, ViewportWidth, ViewportHeight, Projection, LightPos, Shaded>(
+            Renderer::draw3DCylinder<RenderT, FPSize, ViewportWidth, ViewportHeight, Projection, LightPos, Shaded>(
                 renderer,
                 start,
                 end,
@@ -382,15 +382,15 @@ private:
     };
 
     [[NO_INLINE_ATTR]]
-    static void renderNodeFgBg(const FastIVec3& pos) {
+    static void drawNodeFgBg(const FastIVec3& pos) {
         typename RenderData::RenderT renderer = createTileRenderer(pos);
         RenderData data{.renderer = &renderer, .pos = pos};
         traceCubes<gridRenderer>(Vec3::fromInts(0, 0, 0), pos, &data);
     }
 
     [[NO_INLINE_ATTR]]
-    static void renderCell(const PipeInfo& pipe, const NodeType type) {
-        renderNodeFgBg(pipe.pos);
+    static void drawCell(const PipeInfo& pipe, const NodeType type) {
+        drawNodeFgBg(pipe.pos);
         const auto renderNodeLocal = [](const PipeInfo& pipe, const NodeType type) __attribute__((noinline)) {
             auto renderer = createTileRenderer<false>(pipe.pos);
             renderer.setMode(TileRendererMode::FillingWork);

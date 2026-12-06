@@ -49,7 +49,7 @@ constexpr FixedPoint<FPSize> one = FixedPoint<FPSize>::fromInt(1);
 
 template <typename RenderT, u8 FPSize, i32 ViewportWidth, i32 ViewportHeight, bool Shaded>
 [[NO_INLINE_ATTR]]
-static constexpr void renderTriangle(
+static constexpr void drawTriangle(
     RenderT& renderer,
     const Vec3<FPSize>& v1In,
     const Vec3<FPSize>& v2In,
@@ -163,7 +163,7 @@ static constexpr void renderTriangle(
 }
 
 template <typename RenderT, u8 FPSize, i32 ViewportWidth, i32 ViewportHeight>
-static constexpr void renderQuad(
+static constexpr void drawQuad(
     RenderT& renderer,
     const Vec3<FPSize> v1,
     const Vec3<FPSize>& v2,
@@ -171,12 +171,12 @@ static constexpr void renderQuad(
     const Vec3<FPSize>& v4,
     const u8 color
 ) {
-    renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, false>(renderer, v1, v2, v3, color);
-    renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, false>(renderer, v1, v3, v4, color);
+    drawTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, false>(renderer, v1, v2, v3, color);
+    drawTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, false>(renderer, v1, v3, v4, color);
 }
 
 template <typename RenderT, u8 FPSize, i32 ViewportWidth, i32 ViewportHeight>
-static constexpr void renderQuadShaded(
+static constexpr void drawQuadShaded(
     RenderT& renderer,
     const Vec3<FPSize>& v1, // z encodes the shading information
     const Vec3<FPSize>& v2,
@@ -186,13 +186,13 @@ static constexpr void renderQuadShaded(
     const FixedPoint<FPSize> k2,
     const u8 color
 ) {
-    renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, true>(renderer, v1, v2, v3, color, k1, k2);
-    renderTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, true>(renderer, v1, v3, v4, color, k1, k2);
+    drawTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, true>(renderer, v1, v2, v3, color, k1, k2);
+    drawTriangle<RenderT, FPSize, ViewportWidth, ViewportHeight, true>(renderer, v1, v3, v4, color, k1, k2);
 }
 
 template <typename RenderT, u8 FPSize, i32 ViewportWidth, i32 ViewportHeight>
 
-static constexpr void fillRotatedOval(
+static constexpr void drawRotatedOval(
     RenderT& renderer,
     const i32 cx,
     const i32 cy,
@@ -290,7 +290,7 @@ static constexpr void fillRotatedOval(
 
 template <typename RenderT, u8 FPSize, i32 ViewportWidth, i32 ViewportHeight, Vec3<FPSize> LightPos, bool Shaded>
 [[NO_INLINE_ATTR]]
-static constexpr void renderImposterSphere(
+static constexpr void drawImposterSphere(
     RenderT& renderer,
     const Vec3<FPSize>& pos,
     const FixedPoint<FPSize> radius,
@@ -550,7 +550,7 @@ template <
     Vec3<FPSize> LightPos,
     bool Shaded>
 [[NO_INLINE_ATTR]]
-static constexpr void render3DCylinder(
+static constexpr void draw3DCylinder(
     RenderT& renderer,
     const Vec3<FPSize>& start,
     const Vec3<FPSize>& end,
@@ -571,7 +571,7 @@ static constexpr void render3DCylinder(
     }
 
     if constexpr (Shaded) {
-        renderQuadShaded<RenderT, FPSize, ViewportWidth, ViewportHeight>(
+        drawQuadShaded<RenderT, FPSize, ViewportWidth, ViewportHeight>(
             renderer,
             cylinderRenderData.p1,
             cylinderRenderData.p2,
@@ -582,7 +582,7 @@ static constexpr void render3DCylinder(
             color
         );
     } else {
-        renderQuad<RenderT, FPSize, ViewportWidth, ViewportHeight>(
+        drawQuad<RenderT, FPSize, ViewportWidth, ViewportHeight>(
             renderer,
             cylinderRenderData.p1,
             cylinderRenderData.p2,
