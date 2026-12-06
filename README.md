@@ -1,6 +1,7 @@
-# Recreation of Win 98 Pipes screensaver on a CH32V003
-
-This project is a recreation of the famous Windows 98 Pipes screensaver. It runs on 48 MHz and perfectly fits inside the CH32V003 FLASH and SRAM (~15600b FLASH and around 2044 b SRAM usage at its peak - 1400 bytes .bss and ~640 bytes of stack)
+# Win98-style Pipes screensaver for the CH32V003
+A 3D screensaver inspired by Windows 98's Pipes. It runs at 48 MHz
+on a CH32V003 and drives a 160 × 128 ST7735S display over SPI.
+The firmware uses about ~16088 bytes of FLASH. The .bss and .data sections occupy 1400 bytes of CH32V003's 2048 bytes of SRAM. Peak stack usage is ~600 bytes (according to static analysis and stack guard analysis) along the rendering path, totaling ~2000 bytes of RAM usage
 
 https://github.com/user-attachments/assets/11d7fd62-cc75-42c0-bb03-7ad7c00767ea
 
