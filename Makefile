@@ -11,10 +11,10 @@ ADDITIONAL_C_FILES += pipes_tile_data.o
 
 ALL_CPP_SRCS := src/main.cpp $(ADDITIONAL_C_FILES)
 ASM_FILES    := $(ALL_CPP_SRCS:.cpp=.s)
-SYSTEM_C :=
 LDFLAGS += -Wl,--no-check-sections
 LDFLAGS += -Wl,--noinhibit-exec #Makes it so .elf is generated even with errors
 LDFLAGS += -Wl,--cref
+SYSTEM_C :=
 include ch32fun/ch32fun/ch32fun.mk
 V := $(shell riscv64-unknown-elf-gcc -dumpversion)
 
@@ -46,6 +46,8 @@ $(CHECK_DIR):
 flash : cv_flash
 clean : cv_clean
 
+ch32fun.o : CFLAGS := $(filter-out -flto -includesrc/pch.hpp,$(CFLAGS))
+ch32fun.o : SYSTEM_C := $(CH32FUN)/ch32fun.c
 build all : ch32fun.o
 
 view_macros:
