@@ -2,7 +2,7 @@
 extern "C" {
 #include "ch32fun.h"
 }
-#include "hardwareUART.hpp"
+#include "hardware_uart.hpp"
 #include "interrupts.inl"
 #include "peripheral_config.hpp"
 #include "st7735s.hpp"
@@ -54,7 +54,7 @@ extern "C" [[noreturn, gnu::used]] void __assert_func(const char* file, int line
     __disable_irq();
     Peripheral<DMAPeripheral>::enableClock<false>();
     printf("Assertion failed: %s (%s:%d in %s)\r\n", expr, file, line, func);
-    while (1) {
+    while (true) {
         asm volatile("ebreak");
     }
 }
@@ -81,13 +81,14 @@ static void initStackGuard() {
     }
 }
 
-void checkStackGuard() {
+static void checkStackGuard() {
     // Check the bottom 32 bytes right above _ebss
     uint32_t* guard = &_ebss;
     for (int i = 0; i < 8; ++i) {
         if (guard[i] != 0xDEADBEEF) {
             printf("T"); // to save flash space
-            while (1) {
+            while (true) {
+                nop();
             }
         }
     }
@@ -98,7 +99,7 @@ int main() {
 
 #ifndef SIMULATOR
     initStackGuard();
-    // SetupDebugPrintf
+    // SetupDebugPrintf from ch32fun
     *DMDATA1 = 0x00;
     *DMDATA0 = 0x80;
 #endif
@@ -137,6 +138,9 @@ int main() {
         }
     };
     static constexpr auto fillWithBlack = []() __attribute((noinline)) {
+        //Could change these to something else to accommodate screens with odd dimensions? these are rare though I think
+        static_assert(ScreensaverConfig::kScreenSaverWidth % 8 == 0, "Width of the screen must be divisible by 8");
+        static_assert(ScreensaverConfig::kScreenSaverHeight % 8 == 0, "Height of the screen must be divisible by 8");
         constexpr i32 tilesHorizontally = ScreensaverConfig::kScreenSaverWidth / 8;
         constexpr i32 tilesVertically = ScreensaverConfig::kScreenSaverHeight / 8;
         for (i32 d = 0; d < tilesVertically + tilesHorizontally - 1; ++d) {
