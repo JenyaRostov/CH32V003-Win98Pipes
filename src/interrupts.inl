@@ -15,7 +15,7 @@ INTERRUPT TIM2_IRQHandler() {
 INTERRUPT EXTI7_0_IRQHandler() {
     []<typename Cfg = PeripheralConfig>() {
         if constexpr (requires { Cfg::UART::onEXTIInterrupt(); }) {
-            Cfg::onEXTIInterrupt();
+            Cfg::UART::onEXTIInterrupt();
         }
     }();
 }
@@ -23,7 +23,7 @@ INTERRUPT EXTI7_0_IRQHandler() {
 INTERRUPT USART1_IRQHandler() {
     []<typename Cfg = PeripheralConfig>() {
         if constexpr (requires { Cfg::UART::onUSARTInterrupt(); }) {
-            Cfg::onUSARTInterrupt();
+            Cfg::UART::onUSARTInterrupt();
         }
     }();
 }
