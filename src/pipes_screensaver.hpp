@@ -106,6 +106,14 @@ public:
         drawCell(pipes[pipeIndex], NodeType::SphereJoint);
     }
 
+    [[NO_INLINE_ATTR]]
+    static bool hasNeighborsOrTaken(u32 x, u32 y, u32 z) {
+        return !grid.isNodeEmpty(x, y, z) || (x > 0 && !grid.isNodeEmpty(x - 1, y, z)) ||
+               (x + 1 < Width && !grid.isNodeEmpty(x + 1, y, z)) || (y > 0 && !grid.isNodeEmpty(x, y - 1, z)) ||
+               (y + 1 < Height && !grid.isNodeEmpty(x, y + 1, z)) || (z > 0 && !grid.isNodeEmpty(x, y, z - 1)) ||
+               (z + 1 < Depth && !grid.isNodeEmpty(x, y, z + 1));
+    }
+
     [[NO_INLINE_ATTR]] // to save stack space
     // returns true if reset routine must be performed
     static bool step() {
@@ -118,6 +126,13 @@ public:
             info.state = PipeState::Extruding;
             info.currentExtrusionState = 0;
         };
+        const auto terminateStartingPipeIfColliding = [](PipeInfo& pipe) __attribute((noinline)) {
+            if (!grid.isNodeEmpty(pipe.pos + pipe.dir)) {
+                pipe.state = PipeState::None;
+                return true;
+            }
+            return false;
+        };
         for (PipeInfo& pipe : pipes) {
             switch (pipe.state) {
             case PipeState::None: {
@@ -126,6 +141,9 @@ public:
             case PipeState::Starting: {
                 allPipesTerminated = false;
                 pipe.state = PipeState::Moving;
+                if (terminateStartingPipeIfColliding(pipe)) {
+                    break;
+                }
                 advancePipe(pipe, pipe.pos + pipe.dir);
                 break;
             }
@@ -171,7 +189,7 @@ public:
     }
 
 private:
-    // returns true if caller needs to call renderCell
+    // returns true if caller needs to call drawCell
     [[NO_INLINE_ATTR]]
     static bool getNextPipePos(FastIVec3& ret, PipeInfo& pipe, bool& advanceToNext) {
         const auto checkPipeAdvanceHitSomething = [&](const FastIVec3& curPos, const FastIVec3& dir) {

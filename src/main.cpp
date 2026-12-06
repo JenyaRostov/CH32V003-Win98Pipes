@@ -134,7 +134,13 @@ int main() {
     static constexpr auto placePipes = []() __attribute((noinline)) {
         setRandomSeedFromADC();
         for (int i = 0; i < 4; ++i) {
-            Pipes::setPipeCoords(i, Random::index(10), Random::index(10), Random::index(10));
+            u32 x,y,z;
+            do {
+                x = Random::index(10);
+                y = Random::index(10);
+                z = Random::index(10);
+            } while (Pipes::hasNeighborsOrTaken(x, y, z));
+            Pipes::setPipeCoords(i, x, y, z);
         }
     };
     static constexpr auto fillWithBlack = []() __attribute((noinline)) {
